@@ -15571,14 +15571,14 @@ function tutCopyLink() {
   const txt  = document.getElementById('ptr-txt');
 
   function getScrollTop() {
-    // Buscar .vp dentro de la vista activa
+    // Solo .vp que estén realmente visibles (no display:none, no sin tamaño)
     const vps = document.querySelectorAll('.vp');
     for (const v of vps) {
+      if (window.getComputedStyle(v).display === 'none') continue;
       const parent = v.closest('[id^="v-"]');
-      if (parent && parent.style.display !== 'none') return v.scrollTop;
+      if (parent && window.getComputedStyle(parent).display !== 'none') return v.scrollTop;
     }
-    // Vistas sin .vp (ej. contactos): deshabilitar pull-to-refresh para no
-    // confundirlo con scroll normal hacia abajo en la tabla de contactos
+    // Sin .vp visible activo → deshabilitar PTR (contactos, conversaciones, etc.)
     return 9999;
   }
 
