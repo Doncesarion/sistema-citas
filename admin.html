@@ -1208,6 +1208,21 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   /* RECORDATORIOS: una sola columna */
   #rec-grid,#promo-grid{grid-template-columns:1fr!important}
   #rec-preview-panel{display:none!important}
+
+  /* CALENDARIO DÍA: flex chain con altura correcta para scroll vertical */
+  #cv-dia .cal-wrap{display:flex;flex-direction:column;min-height:0}
+  #cv-dia .cal-body{flex:1;overflow-y:auto!important;-webkit-overflow-scrolling:touch;min-height:0}
+
+  /* CALENDARIO SEMANA: quitar min-width forzado para que quepan los 7 días sin scroll horizontal */
+  #cv-semana .cal-wrap > .cal-head,
+  #cv-semana .cal-wrap > .cal-body{min-width:0!important}
+  .cal-head{grid-template-columns:30px repeat(7,1fr)!important}
+  .cal-body{grid-template-columns:30px repeat(7,1fr)!important}
+  .tslot{width:30px!important;font-size:8px}
+  .chc{font-size:8px!important;padding:4px 1px!important}
+  .chc .dn{font-size:11px!important}
+  .evn{font-size:8px!important}
+  .ev{padding:2px 3px!important}
 }
 
 /* ── 600px: todo muy compacto ── */
@@ -1232,17 +1247,15 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   /* CONFIG: mostrar botón volver en sub-paneles */
   .cfg-back-btn{display:inline-flex!important}
 
-  /* SEMANA: columnas más angostas */
-  #cv-semana .cal-wrap > .cal-head,
-  #cv-semana .cal-wrap > .cal-body{min-width:500px}
-  .cal-head{grid-template-columns:36px repeat(7,1fr)!important}
-  .cal-body{grid-template-columns:36px repeat(7,1fr)!important}
-  .tslot{font-size:9px;width:36px}
-  .chc{font-size:9px;padding:6px 2px}
-  .chc .dn{font-size:13px}
+  /* SEMANA: columnas más angostas (min-width ya es 0 desde 768px) */
+  .cal-head{grid-template-columns:26px repeat(7,1fr)!important}
+  .cal-body{grid-template-columns:26px repeat(7,1fr)!important}
+  .tslot{font-size:7px!important;width:26px!important}
+  .chc{font-size:7px!important;padding:3px 1px!important}
+  .chc .dn{font-size:10px!important}
   .evs,.evt{display:none}
-  .evn{font-size:9px}
-  .ev{padding:3px 5px}
+  .evn{font-size:7px!important}
+  .ev{padding:2px 2px!important}
 
   /* STATS 1 col */
   .sg{grid-template-columns:1fr!important}
@@ -13411,7 +13424,7 @@ async function cargarCitasSupabase() {
             });
           }
         });
-        _calHoras = Array.from({length:24}, (_,i) => String(i).padStart(2,'0') + ':00');
+        _calHoras = Array.from({length: maxH - minH}, (_,i) => String(minH + i).padStart(2,'0') + ':00');
       } catch(_) {}
     }
 
