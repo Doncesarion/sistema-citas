@@ -15571,14 +15571,15 @@ function tutCopyLink() {
   const txt  = document.getElementById('ptr-txt');
 
   function getScrollTop() {
-    const vp = document.querySelector('.vp[style*="flex:1"], .vp');
-    // find the active visible .vp
+    // Buscar .vp dentro de la vista activa
     const vps = document.querySelectorAll('.vp');
     for (const v of vps) {
       const parent = v.closest('[id^="v-"]');
       if (parent && parent.style.display !== 'none') return v.scrollTop;
     }
-    return 1;
+    // Vistas sin .vp (ej. contactos): deshabilitar pull-to-refresh para no
+    // confundirlo con scroll normal hacia abajo en la tabla de contactos
+    return 9999;
   }
 
   document.addEventListener('touchstart', function(e) {
