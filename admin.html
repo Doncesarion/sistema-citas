@@ -1219,6 +1219,11 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   #rec-grid,#promo-grid{grid-template-columns:1fr!important}
   #rec-preview-panel{display:none!important}
 
+  /* KANBAN CRM: columnas apiladas verticalmente en mobile */
+  .kanban-cols{flex-direction:column!important;min-width:0!important;overflow-x:visible!important;overflow-y:visible!important}
+  .kanban-wrap{overflow-x:hidden!important;overflow-y:auto!important}
+  .k-col{width:100%!important;max-height:none!important}
+
   /* CONTACTOS: ocultar panel de búsqueda del sidebar (ya hay vista completa en el main) */
   #sb-contactos{display:none!important}
 
@@ -18619,6 +18624,15 @@ async function actualizarComision(especialistaId, pct, inputEl) {
 #help-send-btn{width:33px;height:33px;border-radius:50%;background:linear-gradient(135deg,#8B7CF8,#6C5CE4);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:opacity .12s}
 #help-send-btn:disabled{opacity:.4;cursor:default}
 @media(max-width:600px){#help-panel{width:calc(100vw - 16px);right:8px;bottom:188px}#help-btn{right:16px;bottom:120px}}
+/* Dark mode: chips más visibles y body con mejor contraste */
+[data-theme=dark] #help-panel{background:#1E1C38;border-color:rgba(139,124,248,0.25)}
+[data-theme=dark] .hchip{background:rgba(139,124,248,0.14);border-color:rgba(139,124,248,0.35);color:#a99ef5}
+[data-theme=dark] .hchip:hover{background:var(--a);color:#fff;border-color:var(--a)}
+[data-theme=dark] .help-msgs{background:#1E1C38}
+[data-theme=dark] .help-foot{background:#1E1C38;border-top-color:rgba(139,124,248,0.2)}
+[data-theme=dark] #help-input{background:#2A2850;border-color:rgba(139,124,248,0.25);color:#e0deff}
+[data-theme=dark] .hmsg.bot{background:#2A2850;color:#e0deff}
+[data-theme=dark] .help-chips{background:#1E1C38}
 /* Intervenir + follow-up */
 #help-intervenir-btn{background:none;border:1px solid rgba(255,255,255,0.18);color:rgba(255,255,255,0.5);cursor:pointer;padding:3px 9px;border-radius:5px;font-size:10.5px;font-family:var(--font);transition:all .12s;display:flex;align-items:center;gap:4px;white-space:nowrap}
 #help-intervenir-btn:hover,#help-intervenir-btn.on{background:rgba(108,92,228,0.45);border-color:rgba(108,92,228,0.6);color:#fff}
