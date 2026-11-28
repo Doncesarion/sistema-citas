@@ -1142,9 +1142,9 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   #cv-semana .cal-wrap{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;min-height:0;display:block}
   #cv-semana .cal-wrap > .cal-head{min-width:620px;position:sticky;top:0;z-index:10;background:var(--surface)}
   #cv-semana .cal-wrap > .cal-body{min-width:620px;overflow:visible;display:grid}
-  .cal-head{grid-template-columns:44px repeat(7,1fr)!important;flex-shrink:0}
-  .cal-body{grid-template-columns:44px repeat(7,1fr)!important;overflow:visible}
-  .tslot{font-size:10px;width:44px}
+  #cv-semana .cal-head{grid-template-columns:44px repeat(7,1fr)!important;flex-shrink:0}
+  #cv-semana .cal-body{grid-template-columns:44px repeat(7,1fr)!important;overflow:visible}
+  #cv-semana .tslot{font-size:10px;width:44px}
 
   /* VISTAS vp */
   .vp{padding:16px 16px 72px!important}
@@ -1216,13 +1216,13 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   /* CALENDARIO SEMANA: quitar min-width forzado para que quepan los 7 días sin scroll horizontal */
   #cv-semana .cal-wrap > .cal-head,
   #cv-semana .cal-wrap > .cal-body{min-width:0!important}
-  .cal-head{grid-template-columns:30px repeat(7,1fr)!important}
-  .cal-body{grid-template-columns:30px repeat(7,1fr)!important}
-  .tslot{width:30px!important;font-size:8px}
-  .chc{font-size:8px!important;padding:4px 1px!important}
-  .chc .dn{font-size:11px!important}
-  .evn{font-size:8px!important}
-  .ev{padding:2px 3px!important}
+  #cv-semana .cal-head{grid-template-columns:30px repeat(7,1fr)!important}
+  #cv-semana .cal-body{grid-template-columns:30px repeat(7,1fr)!important}
+  #cv-semana .tslot{width:30px!important;font-size:8px}
+  #cv-semana .chc{font-size:8px!important;padding:4px 1px!important}
+  #cv-semana .chc .dn{font-size:11px!important}
+  #cv-semana .evn{font-size:8px!important}
+  #cv-semana .ev{padding:2px 3px!important}
 }
 
 /* ── 600px: todo muy compacto ── */
@@ -1248,14 +1248,14 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   .cfg-back-btn{display:inline-flex!important}
 
   /* SEMANA: columnas más angostas (min-width ya es 0 desde 768px) */
-  .cal-head{grid-template-columns:26px repeat(7,1fr)!important}
-  .cal-body{grid-template-columns:26px repeat(7,1fr)!important}
-  .tslot{font-size:7px!important;width:26px!important}
-  .chc{font-size:7px!important;padding:3px 1px!important}
-  .chc .dn{font-size:10px!important}
-  .evs,.evt{display:none}
-  .evn{font-size:7px!important}
-  .ev{padding:2px 2px!important}
+  #cv-semana .cal-head{grid-template-columns:26px repeat(7,1fr)!important}
+  #cv-semana .cal-body{grid-template-columns:26px repeat(7,1fr)!important}
+  #cv-semana .tslot{font-size:7px!important;width:26px!important}
+  #cv-semana .chc{font-size:7px!important;padding:3px 1px!important}
+  #cv-semana .chc .dn{font-size:10px!important}
+  #cv-semana .evs,#cv-semana .evt{display:none}
+  #cv-semana .evn{font-size:7px!important}
+  #cv-semana .ev{padding:2px 2px!important}
 
   /* STATS 1 col */
   .sg{grid-template-columns:1fr!important}
