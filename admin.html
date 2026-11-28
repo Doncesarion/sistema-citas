@@ -15362,6 +15362,11 @@ function tutPositionCard(tab) {
 }
 
 function tutRenderCard() {
+  // No mostrar tutorial si el usuario está en una sección específica (evita redirigir a agenda)
+  const _rPath = window.location.pathname;
+  const _rIsDefault = !_rPath || _rPath === '/' || _rPath === '/admin' || _rPath === '/admin.html' || _rPath === '/agenda';
+  if (!_rIsDefault) return;
+
   const step  = _tutSteps[_tutStep];
   const total = _tutSteps.length;
 

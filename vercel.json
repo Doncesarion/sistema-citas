@@ -27,6 +27,12 @@
       ]
     },
     {
+      "source": "/(admin|agenda|clientes|ventas|reportes|configuracion|bandeja|liquidaciones|evaluaciones|cotizaciones|contactos)(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
       "source": "/api/(.*)",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "https://app.attempo.cl" },
