@@ -5940,6 +5940,7 @@ function sv(v, btn, skipPush) {
   if (!skipPush) {
     const slug = v === 'config' ? 'configuracion' : v;
     history.pushState({ section: v }, '', '/' + slug);
+    try { sessionStorage.setItem('_ap', slug); } catch(_) {}
   }
 }
 
@@ -13968,6 +13969,14 @@ function routeFromURL() {
       pathname = returnTo;
     }
   } catch(e) {}
+  // iOS pull-to-refresh vuelve a /admin aunque el usuario estaba en otra sección
+  if (pathname === '/admin' || pathname === '/admin.html' || pathname === '/') {
+    try {
+      const saved = sessionStorage.getItem('_ap');
+      const skip = ['agenda','admin','admin.html',''];
+      if (saved && !skip.includes(saved)) { history.replaceState({}, '', '/' + saved); pathname = '/' + saved; }
+    } catch(_) {}
+  }
 
   const parts = pathname.replace(/^\//, '').split('/');
   const section = parts[0];
@@ -15327,6 +15336,10 @@ let _tutSpotEl  = null;
 
 function tutInit() {
   if (localStorage.getItem(_TUT_KEY)) return;
+  // No iniciar el tutorial si el usuario llegó a una sección específica (ej. /contactos al refrescar)
+  const _tutPath = window.location.pathname;
+  const _tutIsDefault = !_tutPath || _tutPath === '/' || _tutPath === '/admin' || _tutPath === '/admin.html' || _tutPath === '/agenda';
+  if (!_tutIsDefault) return;
   setTimeout(() => { _tutStep = 0; _tutCfgSub = 0; tutRenderCard(); }, 900);
 }
 
