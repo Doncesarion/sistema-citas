@@ -1219,17 +1219,22 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   #rec-grid,#promo-grid{grid-template-columns:1fr!important}
   #rec-preview-panel{display:none!important}
 
-  /* KANBAN CRM: columnas apiladas verticalmente en mobile */
-  .kanban-cols{flex-direction:column!important;min-width:0!important;overflow-x:visible!important;overflow-y:visible!important}
-  .kanban-wrap{overflow-x:hidden!important;overflow-y:auto!important}
+  /* KANBAN CRM: columnas apiladas verticalmente + scroll en el wrapper correcto */
+  #crm-kanban-wrap{overflow-y:auto!important;overflow-x:hidden!important}
+  .kanban-wrap{overflow:visible!important}
+  .kanban-cols{flex-direction:column!important;min-width:0!important}
   .k-col{width:100%!important;max-height:none!important}
 
   /* CONTACTOS: ocultar panel de búsqueda del sidebar (ya hay vista completa en el main) */
   #sb-contactos{display:none!important}
 
-  /* CONTACTOS: filtros con scroll horizontal */
-  .crm-filterbar{overflow-x:auto;flex-wrap:nowrap!important;padding:8px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
-  .crm-filterbar::-webkit-scrollbar{display:none}
+  /* CONTACTOS: filtros en 2 filas — fila 1: búsqueda + toggle, fila 2: pills */
+  .crm-filterbar{flex-wrap:wrap!important;gap:6px!important;padding:8px 12px!important;overflow:visible!important}
+  .crm-search{flex:1!important;min-width:120px!important}
+  .crm-vtog-wrap{flex:0 0 auto!important}
+  .crm-filterbar .nav-divider{display:none!important}
+  .crm-pill{font-size:11px!important;padding:0 8px!important;height:26px!important}
+  .crm-results-lbl{display:none!important}
 
   /* CONTACTOS: ocultar columna Canal en tabla — demasiado ancha */
   .crm-table th:nth-child(2),.crm-table td:nth-child(2){display:none!important}
