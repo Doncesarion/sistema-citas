@@ -1111,9 +1111,19 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   /* THEINHEADER (filtros tabla) */
   .thb{flex-wrap:wrap;gap:8px;row-gap:6px}
 
-  /* VENTAS: ocultar Servicio y Profesional */
+  /* VENTAS: ocultar Servicio, Profesional y Comprobante */
   #v-ventas table th:nth-child(3),#v-ventas table td:nth-child(3),
-  #v-ventas table th:nth-child(4),#v-ventas table td:nth-child(4){display:none}
+  #v-ventas table th:nth-child(4),#v-ventas table td:nth-child(4),
+  #v-ventas table th:nth-child(8),#v-ventas table td:nth-child(8){display:none}
+
+  /* COTIZACIONES: ocultar Emisión, Vence y Pago */
+  #v-cotizaciones table th:nth-child(3),#v-cotizaciones table td:nth-child(3),
+  #v-cotizaciones table th:nth-child(4),#v-cotizaciones table td:nth-child(4),
+  #v-cotizaciones table th:nth-child(7),#v-cotizaciones table td:nth-child(7){display:none}
+
+  /* CONFIG TABS: llenar todo el ancho disponible */
+  #v-config .vp > div:first-child > div{width:100%!important}
+  #v-config .ptab{padding:4px 7px!important;font-size:10px!important;flex:1!important;text-align:center!important}
 
   /* SIDEBAR → drawer */
   .sb{
@@ -1278,8 +1288,9 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   #cv-semana .evn{font-size:7px!important}
   #cv-semana .ev{padding:2px 2px!important}
 
-  /* STATS 1 col */
+  /* STATS 1 col (excepto ventas/cotizaciones que se mantienen en 2) */
   .sg{grid-template-columns:1fr!important}
+  #v-ventas .sg,#v-cotizaciones .sg{grid-template-columns:1fr 1fr!important}
 
   .vp{padding:12px 12px 72px!important}
   .vp>*{max-width:100%!important}
@@ -2864,7 +2875,18 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
     </div>
     <!-- Tabla -->
     <div class="tw">
-      <div class="thb"><span class="tt">Cotizaciones</span></div>
+      <div class="thb">
+        <span class="tt">Cotizaciones</span>
+        <div style="display:flex;align-items:center;gap:6px;margin-left:auto">
+          <label style="font-size:11px;color:var(--t3)">Mostrar</label>
+          <select id="cot-per-page" onchange="_cotPerPage=+this.value;_cotPage=0;renderCotizaciones()" style="padding:3px 6px;border:1px solid var(--b1);border-radius:6px;font-size:12px;font-family:var(--font);background:var(--surface);color:var(--t1);cursor:pointer">
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="999">Todos</option>
+          </select>
+        </div>
+      </div>
       <table>
         <thead><tr>
           <th>N°</th><th>Destinatario</th><th>Emisión</th><th>Vence</th><th>Total</th><th>Estado</th><th>Pago</th><th style="min-width:140px">Acciones</th>
@@ -19084,6 +19106,8 @@ async function actualizarComision(especialistaId, pct, inputEl) {
    ══════════════════════════════════════════════════════════════ */
 let _cotData   = [];    // todas las cotizaciones cargadas
 let _cotFiltro = '';    // filtro de estado activo
+let _cotPage   = 0;
+let _cotPerPage = 10;
 let _cotId     = null;  // id de la cotización en edición (null = nueva)
 let _cotPendingId = null; // id pendiente de enviar tras guardar
 
@@ -19144,6 +19168,7 @@ function checkCotVencidas() {
 
 function filterCotizaciones(estado, btn) {
   _cotFiltro = estado;
+  _cotPage = 0;
   document.querySelectorAll('#sb-cotizaciones .sbi').forEach(b => b.classList.remove('on'));
   if (btn) btn.classList.add('on');
   renderCotizaciones();
@@ -19154,11 +19179,21 @@ function renderCotizaciones() {
   const hoy   = new Date().toISOString().split('T')[0];
   const tbody = document.getElementById('cot-tbody');
   if (!lista.length) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--t3);font-size:13px">${_cotFiltro ? 'Sin cotizaciones en este estado' : 'Aún no hay cotizaciones — crea la primera con el botón "+"'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:40px;color:var(--t3);font-size:13px">${_cotFiltro ? 'Sin cotizaciones en este estado' : 'Aún no hay cotizaciones — crea la primera con el botón "+"'}</td></tr>`;
+    // limpiar paginación previa
+    const pag = document.getElementById('cot-pagination');
+    if (pag) pag.innerHTML = '';
     return;
   }
+  // Paginación
+  const perPage = _cotPerPage || 10;
+  const totalPages = Math.ceil(lista.length / perPage);
+  if (_cotPage >= totalPages) _cotPage = Math.max(0, totalPages - 1);
+  const pageItems = perPage >= 999 ? lista : lista.slice(_cotPage * perPage, (_cotPage + 1) * perPage);
+  const desde = _cotPage * perPage + 1;
+  const hasta = Math.min((_cotPage + 1) * perPage, lista.length);
   const estadoInfo = { borrador:{lbl:'Borrador',bg:'#9ca3af'}, enviada:{lbl:'Enviada',bg:'#f59e0b'}, aceptada:{lbl:'Aceptada',bg:'#16a34a'}, rechazada:{lbl:'Rechazada',bg:'#dc2626'}, vencida:{lbl:'Vencida',bg:'#6b7280'}, pagada:{lbl:'Pagada',bg:'#059669'} };
-  tbody.innerHTML = lista.map(c => {
+  tbody.innerHTML = pageItems.map(c => {
     const info  = estadoInfo[c.estado] || {lbl:c.estado,bg:'#9ca3af'};
     const neto  = (c.items||[]).reduce((s,it) => s+(parseFloat(it.precio_unitario)||0)*(parseFloat(it.cantidad)||1)*(1-(parseFloat(it.descuento)||0)/100),0);
     const total = c.incluye_iva ? Math.round(neto*1.19) : Math.round(neto);
@@ -19201,6 +19236,21 @@ function renderCotizaciones() {
       <td style="display:flex;gap:4px;flex-wrap:wrap">${acciones.join('')}</td>
     </tr>`;
   }).join('');
+  // Renderizar barra de paginación
+  let pag = document.getElementById('cot-pagination');
+  if (!pag) {
+    pag = document.createElement('div');
+    pag.id = 'cot-pagination';
+    tbody.closest('.tw').after(pag);
+  }
+  if (totalPages <= 1) { pag.innerHTML = ''; return; }
+  pag.style.cssText = 'display:flex;align-items:center;justify-content:space-between;padding:10px 18px;border-top:1px solid var(--b1);background:var(--surface-hi);font-size:12px';
+  pag.innerHTML = `<span style="color:var(--t3)">${desde}–${hasta} de ${lista.length}</span>
+    <div style="display:flex;gap:4px;align-items:center">
+      <button onclick="_cotPage=Math.max(0,_cotPage-1);renderCotizaciones()" ${_cotPage===0?'disabled':''} style="padding:3px 10px;border-radius:6px;border:1px solid var(--b1);background:none;color:${_cotPage===0?'var(--t4)':'var(--t2)'};cursor:${_cotPage===0?'default':'pointer'};font-family:var(--font)">‹</button>
+      ${Array.from({length:totalPages},(_,i)=>`<button onclick="_cotPage=${i};renderCotizaciones()" style="width:26px;height:26px;border-radius:6px;border:1px solid ${i===_cotPage?'var(--a)':'var(--b1)'};background:${i===_cotPage?'var(--adim)':'none'};color:${i===_cotPage?'var(--a)':'var(--t2)'};font-size:12px;font-weight:${i===_cotPage?700:400};cursor:pointer;font-family:var(--font)">${i+1}</button>`).join('')}
+      <button onclick="_cotPage=Math.min(${totalPages-1},_cotPage+1);renderCotizaciones()" ${_cotPage===totalPages-1?'disabled':''} style="padding:3px 10px;border-radius:6px;border:1px solid var(--b1);background:none;color:${_cotPage===totalPages-1?'var(--t4)':'var(--t2)'};cursor:${_cotPage===totalPages-1?'default':'pointer'};font-family:var(--font)">›</button>
+    </div>`;
 }
 
 // ── Modal crear/editar ───────────────────────────────────────
