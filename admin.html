@@ -1188,10 +1188,12 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   /* Mostrar accesos de perfil/ayuda/tema solo en mobile */
   #sb-mob-actions{display:flex!important}
 
-  /* AG-RIGHT: scroll horizontal, ocultar view-tabs (están en sidebar) */
+  /* AG-RIGHT: scroll horizontal para que quepan todos los botones */
   .ag-right{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:4px}
   .ag-right::-webkit-scrollbar{display:none}
-  .view-tabs{display:none!important}
+
+  /* SIDEBAR: que no quede tapado por el nav inferior */
+  .sb{bottom:calc(60px + env(safe-area-inset-bottom,0px))!important}
 
   /* AGENDA: ocultar cards de resumen que consumen pantalla */
   #hoy-card{display:none!important}
