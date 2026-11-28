@@ -12192,6 +12192,10 @@ document.addEventListener('DOMContentLoaded', function() {
       }, 600);
     } catch(e) { history.replaceState({}, '', window.location.pathname); }
   }
+
+  // Restaurar sección desde URL al cargar/refrescar la página
+  // (OAuth callbacks usan setTimeout de 600ms y sobreescriben si es necesario)
+  routeFromURL();
 });
 
 /* ════ COPY LINK ════ */
