@@ -1220,9 +1220,15 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   .crm-table th:nth-child(2),.crm-table td:nth-child(2){display:none!important}
   .crm-table{min-width:0!important}
 
-  /* CONTACTOS: KPI bar en 2 columnas */
-  .crm-kpi-row{display:grid!important;grid-template-columns:1fr 1fr}
-  .crm-kpi{border-right:none!important;border-bottom:1px solid rgba(255,255,255,.07)}
+  /* CONTACTOS: KPI bar en 1 fila compacta */
+  .crm-kpi-row{display:flex!important;flex-wrap:nowrap!important}
+  .crm-kpi{flex:1!important;min-width:0!important;padding:6px 6px!important;gap:5px!important}
+  .crm-kpi-ic{width:18px!important;height:18px!important}
+  .crm-kpi-val{font-size:13px!important}
+  .crm-kpi-lbl{font-size:7px!important;letter-spacing:.02em!important}
+
+  /* CONFIG: pestañas más compactas para que quepan las 6 sin scroll */
+  #v-config .ptab{padding:4px 7px!important;font-size:10px!important}
 
   /* CALENDARIO DÍA: flex chain con altura correcta para scroll vertical */
   #cv-dia .cal-wrap{display:flex;flex-direction:column;min-height:0}
@@ -2470,6 +2476,11 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
 .crm-kpi-ic{width:24px;height:24px;border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(139,124,248,.18)}
 .crm-kpi-val{font-size:19px;font-weight:800;color:#fff;font-family:var(--mono);letter-spacing:-.04em;line-height:1}
 .crm-kpi-lbl{font-size:10px;font-weight:500;color:rgba(255,255,255,.4);margin-top:0;text-transform:uppercase;letter-spacing:.06em;line-height:1.2}
+/* Period bar */
+.crm-period-bar{display:flex;align-items:center;gap:4px;padding:8px 24px;border-bottom:1px solid var(--b1);background:var(--surface-hi);flex-shrink:0}
+.crm-period-btn{padding:4px 14px;border-radius:14px;border:1.5px solid var(--b2);background:#fff;color:var(--t3);font-size:12px;font-weight:600;cursor:pointer;font-family:var(--font);transition:all .15s;white-space:nowrap;box-shadow:var(--sh1)}
+.crm-period-btn:hover{border-color:var(--a);color:var(--a)}
+.crm-period-btn.on{background:var(--a);border-color:var(--a);color:#fff;box-shadow:0 2px 8px rgba(108,92,228,.3)}
 /* mantener las clases antiguas para no romper si se usan en otro lado */
 .crm-stat-chips{display:none}
 .crm-stat-val{font-size:22px;font-weight:700;color:var(--t1);font-family:var(--mono)}
@@ -2609,6 +2620,14 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
           <div class="crm-kpi-lbl">Redes sociales</div>
         </div>
       </div>
+    </div>
+
+    <!-- Period selector -->
+    <div class="crm-period-bar">
+      <button class="crm-period-btn on" id="cperiod-todo"   onclick="crmSetPeriod('',this)">Todo</button>
+      <button class="crm-period-btn"    id="cperiod-hoy"    onclick="crmSetPeriod('hoy',this)">Hoy</button>
+      <button class="crm-period-btn"    id="cperiod-semana" onclick="crmSetPeriod('semana',this)">Semana</button>
+      <button class="crm-period-btn"    id="cperiod-mes"    onclick="crmSetPeriod('mes',this)">Mes</button>
     </div>
 
     <!-- Filter bar -->
@@ -5076,7 +5095,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
       </div>
 
       <!-- Credenciales Klap / Multicaja -->
-      <div id="klap-datos">
+      <div id="klap-datos" style="display:none">
         <div class="card" style="padding:20px;margin-bottom:12px">
           <div style="font-size:13px;font-weight:500;color:var(--t1);margin-bottom:4px">Klap — Billetera digital</div>
           <div style="font-size:12px;color:var(--t3);margin-bottom:14px">Ingresa tu API Key de Klap (Multicaja). El paciente paga con billetera digital desde su teléfono.</div>
@@ -20602,6 +20621,7 @@ let _contData = [];
 let _contSelected = null;
 let _crmCanalFilter = '';
 let _crmSoloAtencion = false;
+let _crmPeriod = '';
 let _crmPage = 0;
 const _CRM_PER_PAGE = 10;
 
@@ -20996,6 +21016,12 @@ function crmSetPill(btn, canal) {
   if (localStorage.getItem('crm_vista') === 'kanban') crmSetVista('lista');
   crmFilter();
 }
+function crmSetPeriod(period, btn) {
+  _crmPeriod = period;
+  document.querySelectorAll('.crm-period-btn').forEach(b => b.classList.remove('on'));
+  if (btn) btn.classList.add('on');
+  crmFilter();
+}
 function crmToggleAtencion(btn) {
   _crmSoloAtencion = !_crmSoloAtencion;
   btn.classList.toggle('on', _crmSoloAtencion);
@@ -21005,15 +21031,33 @@ function crmToggleAtencion(btn) {
 function crmFilter() {
   _crmPage = 0;
   const q = (document.getElementById('cont-search')?.value || '').toLowerCase();
+  const now = new Date();
   const filtered = _contData.filter(c => {
     if (_crmCanalFilter && _crmCanonCanal(c) !== _crmCanalFilter) return false;
     if (_crmSoloAtencion && !c.requiere_atencion) return false;
+    if (_crmPeriod) {
+      const fecha = c.ultimo_contacto ? new Date(c.ultimo_contacto) : (c.creado_en ? new Date(c.creado_en) : null);
+      if (!fecha) return false;
+      if (_crmPeriod === 'hoy') {
+        if (fecha.toDateString() !== now.toDateString()) return false;
+      } else if (_crmPeriod === 'semana') {
+        const weekAgo = new Date(now - 7 * 24 * 60 * 60 * 1000);
+        if (fecha < weekAgo) return false;
+      } else if (_crmPeriod === 'mes') {
+        if (fecha.getMonth() !== now.getMonth() || fecha.getFullYear() !== now.getFullYear()) return false;
+      }
+    }
     if (!q) return true;
     return (c.nombre||'').toLowerCase().includes(q) ||
            (c.email||'').toLowerCase().includes(q) ||
            (c.telefono||'').toLowerCase().includes(q) ||
            (c.canal_user_id||'').toLowerCase().includes(q);
   });
+  // Actualizar KPI stats según período activo
+  const st = document.getElementById('crm-stat-total');    if (st) st.textContent = filtered.length;
+  const sa = document.getElementById('crm-stat-atencion'); if (sa) sa.textContent = filtered.filter(c=>c.requiere_atencion).length;
+  const sw = document.getElementById('crm-stat-wa');       if (sw) sw.textContent = filtered.filter(c=>_crmCanonCanal(c)==='whatsapp').length;
+  const ss = document.getElementById('crm-stat-social');   if (ss) ss.textContent = filtered.filter(c=>['instagram','messenger'].includes(_crmCanonCanal(c))).length;
   _crmListRender(filtered);
   _crmSidebarRender(filtered);
 }
