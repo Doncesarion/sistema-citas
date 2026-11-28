@@ -1209,6 +1209,21 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   #rec-grid,#promo-grid{grid-template-columns:1fr!important}
   #rec-preview-panel{display:none!important}
 
+  /* CONTACTOS: ocultar panel de búsqueda del sidebar (ya hay vista completa en el main) */
+  #sb-contactos{display:none!important}
+
+  /* CONTACTOS: filtros con scroll horizontal */
+  .crm-filterbar{overflow-x:auto;flex-wrap:nowrap!important;padding:8px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .crm-filterbar::-webkit-scrollbar{display:none}
+
+  /* CONTACTOS: ocultar columna Canal en tabla — demasiado ancha */
+  .crm-table th:nth-child(2),.crm-table td:nth-child(2){display:none!important}
+  .crm-table{min-width:0!important}
+
+  /* CONTACTOS: KPI bar en 2 columnas */
+  .crm-kpi-row{display:grid!important;grid-template-columns:1fr 1fr}
+  .crm-kpi{border-right:none!important;border-bottom:1px solid rgba(255,255,255,.07)}
+
   /* CALENDARIO DÍA: flex chain con altura correcta para scroll vertical */
   #cv-dia .cal-wrap{display:flex;flex-direction:column;min-height:0}
   #cv-dia .cal-body{flex:1;overflow-y:auto!important;-webkit-overflow-scrolling:touch;min-height:0}
@@ -5841,7 +5856,10 @@ function sv(v, btn, skipPush) {
 
   // Sidebar context switch
   const sidebar = document.querySelector('aside.sb');
-  if (sidebar) sidebar.style.display = (v === 'config' || v === 'bandeja' || v === 'contactos') ? 'none' : '';
+  if (sidebar) {
+    sidebar.style.display = (v === 'config' || v === 'bandeja' || v === 'contactos') ? 'none' : '';
+    sidebar.classList.remove('mob-open'); // cerrar drawer mobile al cambiar de sección
+  }
   document.querySelectorAll('.sb-ctx').forEach(el => { el.style.display = 'none'; });
   const sbCtx = document.getElementById('sb-' + v);
   if (sbCtx) { sbCtx.style.display = 'flex'; sbCtx.style.flexDirection = 'column'; sbCtx.style.height = '100%'; }
