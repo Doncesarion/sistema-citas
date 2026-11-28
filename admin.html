@@ -781,6 +781,8 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
 .mob-tab-main{flex:0 0 56px}
 .mob-tab-main .mob-fab{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,var(--a),var(--a3));display:flex;align-items:center;justify-content:center;box-shadow:0 4px 14px rgba(108,92,228,0.4);font-size:22px;color:#fff;line-height:1;font-weight:300;margin-bottom:0}
 #mob-badge{display:none;position:absolute;top:4px;right:calc(50% - 14px);background:#DC2626;color:#fff;font-size:9px;font-weight:700;min-width:14px;height:14px;border-radius:7px;line-height:14px;text-align:center;padding:0 3px}
+.sb-mob-nav-btn{display:flex;align-items:center;gap:7px;padding:8px 10px;border-radius:var(--r);border:1px solid var(--b1);background:var(--surface-hi);color:var(--t2);font-size:12px;font-weight:500;font-family:var(--font);cursor:pointer;text-align:left;transition:background .12s;-webkit-tap-highlight-color:transparent}
+.sb-mob-nav-btn:hover,.sb-mob-nav-btn:active{background:var(--adim);color:var(--t1)}
 @media(max-width:768px){
   #mob-nav{display:flex}
   body{padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
@@ -1185,7 +1187,8 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
 
   /* SIDEBAR: siempre visible cuando drawer está abierto (el JS lo oculta para bandeja/config en desktop) */
   .sb.mob-open{display:flex!important}
-  /* Mostrar accesos de perfil/ayuda/tema solo en mobile */
+  /* Mostrar navegación y accesos solo en mobile */
+  #sb-mob-nav{display:flex!important}
   #sb-mob-actions{display:flex!important}
 
   /* AG-RIGHT: scroll horizontal para que quepan todos los botones */
@@ -1728,6 +1731,37 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
 
 <!-- ─── SIDEBAR ─── -->
 <aside class="sb">
+
+<!-- ── NAVEGACIÓN MOBILE: acceso a todas las secciones (oculto en desktop) ── -->
+<div id="sb-mob-nav" style="display:none;flex-direction:column;flex-shrink:0;border-bottom:1px solid var(--b1);padding:10px 10px 8px">
+  <div style="font-size:10px;font-weight:700;color:var(--t4);text-transform:uppercase;letter-spacing:.06em;padding:0 2px 6px">Secciones</div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px">
+    <button onclick="sv('agenda',document.querySelector('.ntab'));toggleMobSidebar()" class="sb-mob-nav-btn" id="sb-mob-btn-agenda">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12M5.5 2v2M10.5 2v2"/></svg>
+      Agenda
+    </button>
+    <button onclick="sv('clientes',document.getElementById('ntab-clientes'));toggleMobSidebar()" class="sb-mob-nav-btn" id="sb-mob-btn-clientes">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="6" r="3.5"/><path d="M2 14c0-3 2.7-5 6-5s6 2 6 5"/></svg>
+      Clientes
+    </button>
+    <button onclick="sv('ventas',document.getElementById('ntab-ventas'));toggleMobSidebar()" class="sb-mob-nav-btn" id="sb-mob-btn-ventas">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2 12l3-4 3 2 3-5 3 3"/></svg>
+      Ventas
+    </button>
+    <button onclick="sv('bandeja',document.getElementById('ntab-bandeja'));toggleMobSidebar()" class="sb-mob-nav-btn" id="sb-mob-btn-bandeja">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M14 10c0 .6-.5 1-1 1H5l-3 3V3c0-.6.4-1 1-1h10c.6 0 1 .4 1 1v7z"/></svg>
+      Mensajes
+    </button>
+    <button onclick="setModo('crm',true);sv('contactos',document.getElementById('ntab-contactos'));toggleMobSidebar()" class="sb-mob-nav-btn" id="sb-mob-btn-contactos">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="5.5" cy="6" r="2.5"/><path d="M1 13c0-2 2-3.5 4.5-3.5S10 11 10 13"/><path d="M11 5.5a2 2 0 010 4M13.5 11.5c0-1.3-.8-2.3-2.5-3"/></svg>
+      Contactos
+    </button>
+    <button onclick="setModo('crm',true);sv('reportes',document.getElementById('ntab-reportes'));toggleMobSidebar()" class="sb-mob-nav-btn" id="sb-mob-btn-reportes">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 10V7M8 10V5M11 10V8"/></svg>
+      Reportes
+    </button>
+  </div>
+</div>
 
 <!-- ── AGENDA CONTEXT ── -->
 <div id="sb-agenda" class="sb-ctx" style="display:flex">
