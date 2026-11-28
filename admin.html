@@ -5937,10 +5937,11 @@ function sv(v, btn, skipPush) {
   if (v === 'contactos')     loadContactosView();
   if (v === 'config')        showCfg('general', document.getElementById('ctab-general'), true);
   if (v === 'bandeja') { initBandeja(); const _bPerms = PLAN_PERMISOS[planActual()] || PLAN_PERMISOS.inicio; showBandejaTab((_bPerms.bsecTabs || ['conversaciones'])[0], null, true); }
+  // Guardar sección activa siempre en localStorage (sobrevive iOS pull-to-refresh)
+  if (v !== 'agenda') { try { localStorage.setItem('_ap', v === 'config' ? 'configuracion' : v); } catch(_) {} }
   if (!skipPush) {
     const slug = v === 'config' ? 'configuracion' : v;
     history.pushState({ section: v }, '', '/' + slug);
-    try { sessionStorage.setItem('_ap', slug); } catch(_) {}
   }
 }
 
@@ -13969,10 +13970,11 @@ function routeFromURL() {
       pathname = returnTo;
     }
   } catch(e) {}
-  // iOS pull-to-refresh vuelve a /admin aunque el usuario estaba en otra sección
+  // iOS pull-to-refresh vuelve a /admin aunque el usuario estaba en otra sección.
+  // Usamos localStorage (no sessionStorage) porque iOS limpia sessionStorage en recargas fresh.
   if (pathname === '/admin' || pathname === '/admin.html' || pathname === '/') {
     try {
-      const saved = sessionStorage.getItem('_ap');
+      const saved = localStorage.getItem('_ap');
       const skip = ['agenda','admin','admin.html',''];
       if (saved && !skip.includes(saved)) { history.replaceState({}, '', '/' + saved); pathname = '/' + saved; }
     } catch(_) {}
