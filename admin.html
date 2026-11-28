@@ -1183,8 +1183,15 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   .nav-av{display:none!important}
   .nav-r{display:none!important}
 
-  /* SIDEBAR: mostrar accesos de perfil/ayuda/tema solo en mobile */
+  /* SIDEBAR: siempre visible cuando drawer está abierto (el JS lo oculta para bandeja/config en desktop) */
+  .sb.mob-open{display:flex!important}
+  /* Mostrar accesos de perfil/ayuda/tema solo en mobile */
   #sb-mob-actions{display:flex!important}
+
+  /* AG-RIGHT: scroll horizontal, ocultar view-tabs (están en sidebar) */
+  .ag-right{overflow-x:auto;flex-wrap:nowrap;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-bottom:4px}
+  .ag-right::-webkit-scrollbar{display:none}
+  .view-tabs{display:none!important}
 
   /* AGENDA: ocultar cards de resumen que consumen pantalla */
   #hoy-card{display:none!important}
@@ -1707,7 +1714,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
     <svg width="15" height="15" viewBox="0 0 16 16" fill="none" style="flex-shrink:0"><circle cx="8" cy="8" r="7.5" stroke="#d97706" stroke-width="1"/><path d="M8 4.5v4M8 10.5v1" stroke="#d97706" stroke-width="1.5" stroke-linecap="round"/></svg>
     <span id="pend-completar-txt" style="font-size:12.5px;color:#92400e;flex:1"></span>
     <button onclick="setCalView('lista',document.getElementById('sv-lista'));sv('agenda',document.getElementById('sv-agenda'));document.getElementById('pend-completar-banner').style.display='none'" style="font-size:12px;font-weight:600;color:#92400e;background:rgba(217,119,6,0.12);border:1px solid rgba(217,119,6,0.35);border-radius:6px;padding:4px 13px;cursor:pointer;white-space:nowrap;flex-shrink:0;font-family:inherit">Ver citas →</button>
-    <button onclick="document.getElementById('pend-completar-banner').style.display='none'" style="background:none;border:none;color:#b45309;cursor:pointer;font-size:16px;line-height:1;padding:0 2px;font-family:inherit" title="Cerrar">×</button>
+    <button onclick="sessionStorage.setItem('pend_dismissed','1');document.getElementById('pend-completar-banner').style.display='none'" style="background:none;border:none;color:#b45309;cursor:pointer;font-size:16px;line-height:1;padding:0 2px;font-family:inherit" title="Cerrar">×</button>
   </div>
 </div>
 
@@ -1785,22 +1792,6 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
       Nueva reserva
     </button>
   </div>
-  <!-- Accesos mobile: perfil y ayuda (ocultos en desktop) -->
-  <div id="sb-mob-actions" style="display:none;padding:0 10px 8px;gap:6px;flex-direction:column">
-    <button onclick="openProfile();toggleMobSidebar()" style="display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:var(--r);border:1px solid var(--b1);background:var(--surface-hi);color:var(--t2);font-size:12px;font-weight:500;font-family:var(--font);cursor:pointer;text-align:left;transition:background .12s" onmouseenter="this.style.background='var(--adim)'" onmouseleave="this.style.background='var(--surface-hi)'">
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="6" r="3.5"/><path d="M2 14c0-3 2.7-5 6-5s6 2 6 5"/></svg>
-      Mi perfil y plan
-    </button>
-    <button onclick="openHelp();toggleMobSidebar()" style="display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:var(--r);border:1px solid var(--b1);background:var(--surface-hi);color:var(--t2);font-size:12px;font-weight:500;font-family:var(--font);cursor:pointer;text-align:left;transition:background .12s" onmouseenter="this.style.background='var(--adim)'" onmouseleave="this.style.background='var(--surface-hi)'">
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M6.5 6C6.5 5.2 7.1 4.5 8 4.5s1.5.7 1.5 1.5c0 1-1.5 1.5-1.5 2.5M8 11.5v.5"/></svg>
-      Ayuda y soporte
-    </button>
-    <button onclick="toggleTheme()" style="display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:var(--r);border:1px solid var(--b1);background:var(--surface-hi);color:var(--t2);font-size:12px;font-weight:500;font-family:var(--font);cursor:pointer;text-align:left;transition:background .12s" onmouseenter="this.style.background='var(--adim)'" onmouseleave="this.style.background='var(--surface-hi)'">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-      Cambiar tema
-    </button>
-  </div>
-
   <!-- Link de reservas al fondo -->
   <div style="flex:1"></div>
   <div class="sb-link">
@@ -1965,6 +1956,23 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
 
 <!-- ── CONFIG CONTEXT ── -->
 <div id="sb-config" class="sb-ctx"></div>
+
+<!-- ── ACCESOS MOBILE: perfil / ayuda / tema (siempre al fondo del drawer) ── -->
+<div id="sb-mob-actions" style="display:none;padding:10px 10px 8px;gap:5px;flex-direction:column;border-top:1px solid var(--b1);flex-shrink:0">
+  <div style="font-size:10px;font-weight:700;color:var(--t4);text-transform:uppercase;letter-spacing:.06em;padding:0 2px 4px">Opciones</div>
+  <button onclick="openProfile();toggleMobSidebar()" style="display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:var(--r);border:1px solid var(--b1);background:var(--surface-hi);color:var(--t2);font-size:12px;font-weight:500;font-family:var(--font);cursor:pointer;text-align:left;transition:background .12s" onmouseenter="this.style.background='var(--adim)'" onmouseleave="this.style.background='var(--surface-hi)'">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="6" r="3.5"/><path d="M2 14c0-3 2.7-5 6-5s6 2 6 5"/></svg>
+    Mi perfil y plan
+  </button>
+  <button onclick="openHelp();toggleMobSidebar()" style="display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:var(--r);border:1px solid var(--b1);background:var(--surface-hi);color:var(--t2);font-size:12px;font-weight:500;font-family:var(--font);cursor:pointer;text-align:left;transition:background .12s" onmouseenter="this.style.background='var(--adim)'" onmouseleave="this.style.background='var(--surface-hi)'">
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.5"/><path d="M6.5 6C6.5 5.2 7.1 4.5 8 4.5s1.5.7 1.5 1.5c0 1-1.5 1.5-1.5 2.5M8 11.5v.5"/></svg>
+    Ayuda y soporte
+  </button>
+  <button onclick="toggleTheme()" style="display:flex;align-items:center;gap:9px;width:100%;padding:8px 10px;border-radius:var(--r);border:1px solid var(--b1);background:var(--surface-hi);color:var(--t2);font-size:12px;font-weight:500;font-family:var(--font);cursor:pointer;text-align:left;transition:background .12s" onmouseenter="this.style.background='var(--adim)'" onmouseleave="this.style.background='var(--surface-hi)'">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    Cambiar tema
+  </button>
+</div>
 
 <!-- ── PANEL USO MENSUAL COMPACTO ── -->
 <div id="sb-uso-panel" style="display:none">
@@ -13433,7 +13441,7 @@ async function cargarCitasSupabase() {
       const _bannerPend = document.getElementById('pend-completar-banner');
       const _bannerTxt  = document.getElementById('pend-completar-txt');
       if (_bannerPend && _bannerTxt) {
-        if (_sinCompletar.length > 0) {
+        if (_sinCompletar.length > 0 && !sessionStorage.getItem('pend_dismissed')) {
           _bannerTxt.textContent = `Tienes ${_sinCompletar.length} cita${_sinCompletar.length > 1 ? 's' : ''} de días anteriores sin marcar como realizadas. Márcalas para activar el email de evaluación.`;
           _bannerPend.style.display = 'block';
         } else {
