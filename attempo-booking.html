@@ -1559,6 +1559,15 @@ async function confirmar() {
     document.getElementById('cf-fecha').textContent = `${dias[dd.getDay()]} ${d} de ${MESES[m].toLowerCase()} ${y}`;
     document.getElementById('cf-hora').textContent  = st.hora;
 
+    // Guardar para botón "Agregar al calendario" en pago-exitoso
+    try {
+      localStorage.setItem('attempo_pending_booking', JSON.stringify({
+        servicio: st.svc.nom, duracion: st.svc.duracion || 60,
+        hora: st.hora, anio: y, mes: m, dia: d,
+        negocio: negocioData.nombre_negocio, slug: slug
+      }));
+    } catch(_) {}
+
     const precio = st.svc.precio;
     const precioRow = document.getElementById('cf-precio-row');
     if (precio) {

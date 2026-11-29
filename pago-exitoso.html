@@ -71,6 +71,17 @@
       <a href="/admin" class="btn" id="main-btn">Ir al panel de administración</a>
     </div>
 
+    <div id="cal-wrap" style="display:none;margin-top:20px;padding-top:20px;border-top:1px solid var(--b1)">
+      <p style="font-size:12px;color:var(--t3);margin-bottom:10px;margin-top:0">Agregar al calendario</p>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <a id="cal-google" href="#" target="_blank" rel="noopener" class="btn secondary" style="font-size:13px;padding:9px 18px;display:inline-flex;align-items:center;gap:6px">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          Google Calendar
+        </a>
+        <a id="cal-ics" href="#" download="cita-attempo.ics" class="btn secondary" style="font-size:13px;padding:9px 18px">Apple / Outlook</a>
+      </div>
+    </div>
+
     <div class="footer">
       <p>¿Tienes dudas? Escríbenos a <a href="mailto:contacto@attempo.cl">contacto@attempo.cl</a></p>
     </div>
@@ -121,7 +132,7 @@
         btn.href = '/admin';
         btn.textContent = 'Ir al panel de administración';
       } else if (resultado === 'pendiente') {
-        setError('Pago en revisión', 'Tu pago está siendo procesado. Te enviaremos un email cuando se confirme. Si tienes dudas escríbenos a contacto@attempo.cl.', 'Pago pendiente', true);
+        setError('Pago en revisión', 'Tu pago está siendo procesado. Te enviaremos un email cuando se confirme. Puedes cerrar esta pestaña. Si tienes dudas escríbenos a contacto@attempo.cl.', 'Pago pendiente', true);
       } else if (resultado === 'cancelado') {
         setError('Pago cancelado', 'Cancelaste el proceso de pago. Tu suscripción no fue renovada. Escríbenos a contacto@attempo.cl si necesitas ayuda.', 'Pago cancelado', false);
       } else if (resultado === 'rechazado') {
@@ -136,7 +147,8 @@
       const resultado = params.get('resultado') || 'error';
       if (resultado === 'ok') {
         const slug = params.get('slug');
-        setOk('¡Pago confirmado!', 'Tu cita está reservada. Recibirás un correo con los detalles.', 'Cita confirmada con Webpay ✓');
+        setOk('¡Pago confirmado!', 'Tu cita está reservada. Recibirás confirmación por WhatsApp y correo.', 'Cita confirmada con Webpay ✓');
+        tryShowCalendar();
         btn.href = slug ? `https://app.attempo.cl/${slug}` : 'https://attempo.cl';
         btn.textContent = slug ? 'Volver al negocio' : 'Volver al inicio';
       } else if (resultado === 'cancelado') {
@@ -151,7 +163,8 @@
 
     } else if (tipo === 'cita') {
       const slug = params.get('slug');
-      setOk('¡Pago recibido!', 'Tu cita está confirmada. Recibirás un correo con los detalles de tu reserva.', 'Cita confirmada ✓');
+      setOk('¡Pago recibido!', 'Tu cita está confirmada. Recibirás confirmación por WhatsApp con todos los detalles.', 'Cita confirmada ✓');
+      tryShowCalendar();
       let vueltaHref = null;
       if (slug) {
         vueltaHref = `/${slug}`;
@@ -172,6 +185,39 @@
     } else if (plan === 'anual') {
       pill.textContent = 'Plan anual activo ✓';
     }
+
+  function tryShowCalendar() {
+    try {
+      const raw = localStorage.getItem('attempo_pending_booking');
+      if (!raw) return;
+      const bk = JSON.parse(raw);
+      localStorage.removeItem('attempo_pending_booking');
+      if (!bk.hora || bk.anio == null) return;
+      const [hh, mm] = bk.hora.split(':').map(Number);
+      const dur  = Number(bk.duracion) || 60;
+      const pad  = n => String(n).padStart(2, '0');
+      const fmtL = (y, mo, d, h, m) => `${y}${pad(mo + 1)}${pad(d)}T${pad(h)}${pad(m)}00`;
+      const endMin    = hh * 60 + mm + dur;
+      const dateStart = fmtL(bk.anio, bk.mes, bk.dia, hh, mm);
+      const dateEnd   = fmtL(bk.anio, bk.mes, bk.dia + Math.floor(endMin / 1440), Math.floor(endMin / 60) % 24, endMin % 60);
+      const title   = encodeURIComponent(`${bk.servicio} — ${bk.negocio}`);
+      const details = encodeURIComponent('Cita confirmada con attempo.');
+      document.getElementById('cal-google').href =
+        `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${title}&dates=${dateStart}/${dateEnd}&details=${details}`;
+      const ics = [
+        'BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//attempo//ES',
+        'BEGIN:VEVENT',
+        `DTSTART;TZID=America/Santiago:${dateStart}`,
+        `DTEND;TZID=America/Santiago:${dateEnd}`,
+        `SUMMARY:${bk.servicio} — ${bk.negocio}`,
+        'DESCRIPTION:Cita confirmada con attempo.',
+        `UID:attempo-${Date.now()}@attempo.cl`,
+        'END:VEVENT','END:VCALENDAR'
+      ].join('\r\n');
+      document.getElementById('cal-ics').href = 'data:text/calendar;charset=utf8,' + encodeURIComponent(ics);
+      document.getElementById('cal-wrap').style.display = '';
+    } catch(_) {}
+  }
   </script>
 </body>
 </html>
