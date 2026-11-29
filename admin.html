@@ -156,6 +156,11 @@
 [data-theme=dark] #hor-dias > div > div:first-child{background:rgba(255,255,255,.04)!important}
 [data-theme=dark] #setup-wizard > div{background:#1C1A32!important;box-shadow:0 20px 60px rgba(0,0,0,.7)!important}
 [data-theme=dark] .sb{background:#15132A!important}
+[data-theme=dark] #blist{background:#1C1A32!important}
+[data-theme=dark] .bthread,[data-theme=dark] .bthread-empty{background:#111028!important}
+[data-theme=dark] .bthread-msgs,[data-theme=dark] .bch-wa .bthread-msgs,[data-theme=dark] .bch-at .bthread-msgs{background:#111028!important}
+[data-theme=dark] .bch-wa,[data-theme=dark] .bch-at{background:#111028!important}
+[data-theme=dark] .bch-wa .bmsg-wrap.bot .bmsg,[data-theme=dark] .bch-wa .bmsg-wrap.admin .bmsg{background:rgba(25,55,38,.9)!important;color:var(--t1)!important}
 @media(max-width:600px){
   #fact-emisor-grid-dir{grid-template-columns:1fr 1fr!important}
   #fact-emisor-grid-resol{grid-template-columns:1fr 1fr!important}
@@ -5333,32 +5338,34 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
           </div>
           <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Giro comercial</label>
             <input id="fact-giro" type="text" placeholder="Ej: SERV INTEG.DE SALUD EN AREA MEDICA" class="fi" style="width:100%"></div>
-          <div id="fact-emisor-grid-dir" style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px">
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Dirección</label>
               <input id="fact-dir" type="text" placeholder="Av. Providencia 1234" class="fi" style="width:100%"></div>
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Comuna</label>
               <input id="fact-comuna" type="text" placeholder="Maipú" class="fi" style="width:100%"></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Ciudad</label>
               <input id="fact-region" type="text" placeholder="Santiago" class="fi" style="width:100%"></div>
-          </div>
-          <div id="fact-emisor-grid-resol" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Fecha resolución SII</label>
               <input id="fact-fecha-resol" type="date" class="fi" style="width:100%"></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">N° resolución SII</label>
               <input id="fact-num-resol" type="number" min="0" placeholder="Ej: 80" class="fi" style="width:100%"></div>
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Código Actividad (CIIU)</label>
               <input id="fact-acteco" type="number" min="1" placeholder="Ej: 6209" class="fi" style="width:100%"></div>
           </div>
-          <div>
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:12px;margin-top:14px">
+          <div style="flex:1">
             <label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Ambiente</label>
-            <select id="fact-ambiente" class="fi" style="width:200px">
+            <select id="fact-ambiente" class="fi" style="width:100%">
               <option value="produccion">Producción (SII real)</option>
               <option value="certificacion">Certificación (pruebas)</option>
             </select>
           </div>
-        </div>
-        <div style="display:flex;justify-content:flex-end;margin-top:14px">
-          <button class="btn-a" onclick="guardarDteConfig(this)">Guardar datos</button>
+          <button class="btn-a" onclick="guardarDteConfig(this)" style="flex-shrink:0">Guardar datos</button>
         </div>
       </div>
 
