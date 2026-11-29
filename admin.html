@@ -1364,6 +1364,16 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   /* PROF CARDS: detalle en 1 columna */
   .prof-detail-grid{grid-template-columns:1fr!important}
 
+  /* MODAL: step labels ocultos (solo números), fecha+hora en 1 col */
+  .step-lbl{display:none!important}
+  .modal .r2{grid-template-columns:1fr!important}
+  .step-bar{padding:10px 16px 8px}
+
+  /* CALENDARIO: ancho tslot corregido para que no se corte la hora */
+  #cv-semana .cal-head{grid-template-columns:34px repeat(7,1fr)!important}
+  #cv-semana .cal-body{grid-template-columns:34px repeat(7,1fr)!important}
+  #cv-semana .tslot{font-size:7px!important;width:34px!important;padding-right:4px!important}
+
   /* VENTAS tabla: ocultar Monto, mostrar solo Fecha/Cliente/Estado */
   #v-ventas table th:last-child,#v-ventas table td:last-child{display:table-cell!important}
   #v-ventas table th:nth-child(6),#v-ventas table td:nth-child(6){display:none}
@@ -5584,15 +5594,15 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
     <!-- Steps -->
     <div class="step-bar">
       <div class="step on" id="st1" onclick="goStep(1)">
-        <div class="snum" id="sn1">1</div>Fecha y hora
+        <div class="snum" id="sn1">1</div><span class="step-lbl">Fecha y hora</span>
       </div>
       <div class="step-sep"></div>
       <div class="step" id="st2" onclick="goStep(2)">
-        <div class="snum" id="sn2">2</div>Cliente
+        <div class="snum" id="sn2">2</div><span class="step-lbl">Cliente</span>
       </div>
       <div class="step-sep"></div>
       <div class="step" id="st3" onclick="goStep(3)">
-        <div class="snum" id="sn3">3</div>Servicio y pago
+        <div class="snum" id="sn3">3</div><span class="step-lbl">Servicio y pago</span>
       </div>
     </div>
 
