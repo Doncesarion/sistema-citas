@@ -167,7 +167,7 @@
   .bthread-actions{gap:4px}
   #bnotif-toggle{display:none!important}
   #bestado-label{display:none!important}
-  #bbot-label{max-width:3ch;overflow:hidden;white-space:nowrap}
+
   .bbot-toggle{padding:5px 7px}
   .bestado-badge{padding:5px 7px}
   .bdel-btn{width:28px;height:28px}
@@ -3469,7 +3469,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
             </div>
             <button class="bbot-toggle active" id="bbot-toggle" onclick="toggleBotBandeja()">
               <svg width="7" height="7" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="currentColor"/></svg>
-              <span id="bbot-label">Bot activo</span>
+              <span id="bbot-label">Bot</span>
             </button>
             <button class="bbot-toggle" id="bnotif-toggle" onclick="toggleNotifBandeja()" title="Recibir email cuando llegue un mensaje nuevo">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
@@ -17530,12 +17530,12 @@ function actualizarBotUI(pausado) {
   if (pausado) {
     btn.classList.remove('active');
     btn.classList.add('paused');
-    label.textContent = 'Bot pausado';
+    label.textContent = 'Bot';
     if (banner) banner.style.display = 'none';
   } else {
     btn.classList.remove('paused');
     btn.classList.add('active');
-    label.textContent = 'Bot activo';
+    label.textContent = 'Bot';
     if (banner) banner.style.display = 'flex';
   }
 }
