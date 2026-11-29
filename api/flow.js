@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { loadP12, parseCaf, buildDteXml, signDte, wrapEnvioDte, sendToSii } from '../lib/dte.js';
 
 const SUPABASE_URL    = 'https://xztqawulvrtjvtfixofy.supabase.co';
 const FLOW_API_URL    = (process.env.FLOW_API_URL || 'https://www.flow.cl/api').trim().replace(/\/$/, '');
@@ -1012,40 +1013,92 @@ async function handleWebpaySubCreate(req, res) {
   return res.status(200).send(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Redirigiendo...</title></head><body><form id="f" method="POST" action="${url}"><input type="hidden" name="token_ws" value="${tkn}"></form><script>document.getElementById('f').submit();</script></body></html>`);
 }
 
+function _decryptP12Password(enc) {
+  const key = Buffer.from(process.env.CERT_ENCRYPTION_KEY, 'hex');
+  const buf = Buffer.from(enc, 'base64');
+  const iv   = buf.subarray(0, 12);
+  const tag  = buf.subarray(12, 28);
+  const data = buf.subarray(28);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return decipher.update(data, undefined, 'utf8') + decipher.final('utf8');
+}
+
+// Emite boleta Tipo 39 automáticamente usando el DTE propio de ATTEMPO SPA.
+// Retorna { trackId, folio } o null si no hay CAF/cert configurado.
 async function emitirBoletaAttempo(monto, descripcion, receptorNombre) {
-  const sistema  = process.env.DTEMITE_SISTEMA  || '';
-  const rut      = process.env.DTEMITE_RUT      || '';
-  const usuario  = process.env.DTEMITE_USUARIO  || '';
-  const claveB64 = process.env.DTEMITE_CLAVE    || '';  // ya viene en base64
-  const giro     = process.env.DTEMITE_GIRO     || 'Servicios de Tecnología';
-  const dir      = process.env.DTEMITE_DIR      || 'Santiago';
-  if (!usuario || !claveB64 || !rut) { console.warn('emitirBoletaAttempo: faltan vars DTEMITE_*'); return null; }
-  const fechaDTE  = new Date().toISOString().slice(0, 10);
-  const rutLimpio = rut.replace(/\./g, '');
-  const montoInt  = Math.round(Number(monto));
-  const mntNeto   = Math.round(montoInt / 1.19);
-  const iva       = montoInt - mntNeto;
-  const dteBody = {
-    Sistema: { nombre: sistema || usuario, rut: rutLimpio, usuario, clave: claveB64 },
-    Documento: {
-      Encabezado: {
-        IdDoc: { TipoDTE: '39', Folio: '0', FchEmis: fechaDTE },
-        Emisor: { RUTEmisor: rutLimpio, RznSocEmisor: 'ATTEMPO SPA', GiroEmisor: giro, DirOrigen: dir, CmnaOrigen: 'Santiago', CiudadOrigen: 'Santiago' },
-        Receptor: { RUTRecep: '66666666-6', RznSocRecep: receptorNombre || 'Consumidor Final', DirRecep: 'Sin dirección', CmnaRecep: 'Santiago', CiudadRecep: 'Santiago' },
-        Totales: { MntNeto: String(mntNeto), MntExe: '0', IVA: String(iva), MntTotal: String(montoInt) }
-      },
-      Detalle: [{ NroLinDet: '1', NmbItem: descripcion || 'Suscripción attempo', QtyItem: '1', PrcItem: String(montoInt), MontoItem: String(montoInt) }]
-    }
-  };
+  const KEY = process.env.SUPABASE_SERVICE_KEY;
+  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
+
   try {
-    const r = await fetch('https://sistema.dtemite.cl/sistema/Backend/WsMaster/ApiIntegracionController.php/Api/Documento', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(dteBody), signal: AbortSignal.timeout(15000)
+    // Config DTE de ATTEMPO SPA
+    const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=eq.78442211-9&limit=1`, { headers: sh });
+    const [cfg] = await cfgR.json().catch(() => []);
+    if (!cfg) { console.warn('emitirBoletaAttempo: sin config DTE'); return null; }
+    const cid = cfg.cliente_id;
+
+    // CAF activo Tipo 39 (Boleta Electrónica)
+    const cafR = await fetch(`${SUPABASE_URL}/rest/v1/dte_cafs?cliente_id=eq.${cid}&tipo_documento=eq.39&activo=eq.true&limit=1`, { headers: sh });
+    const [caf] = await cafR.json().catch(() => []);
+    if (!caf) { console.warn('emitirBoletaAttempo: sin CAF Tipo 39'); return null; }
+    if (caf.folio_siguiente > caf.folio_hasta) { console.warn('emitirBoletaAttempo: CAF Tipo 39 agotado'); return null; }
+
+    // Certificado activo
+    const certR = await fetch(`${SUPABASE_URL}/rest/v1/dte_certificados?cliente_id=eq.${cid}&activo=eq.true&order=created_at.desc&limit=1`, { headers: sh });
+    const [cert] = await certR.json().catch(() => []);
+    if (!cert) { console.warn('emitirBoletaAttempo: sin certificado'); return null; }
+
+    const p12Res = await fetch(`${SUPABASE_URL}/storage/v1/object/dte-certs/${cert.storage_path}`, { headers: sh });
+    if (!p12Res.ok) { console.warn('emitirBoletaAttempo: no se pudo cargar .p12'); return null; }
+    const p12Buffer = Buffer.from(await p12Res.arrayBuffer());
+
+    const password = _decryptP12Password(cert.password_enc);
+    const { privateKeyPem, certPem } = loadP12(p12Buffer, password);
+    const { clavePrivadaPem } = parseCaf(caf.xml_caf);
+
+    const folio    = caf.folio_siguiente;
+    const montoInt = Math.round(Number(monto));
+    const neto     = Math.round(montoInt / 1.19);
+    const iva      = montoInt - neto;
+    const fechaHoy = new Date().toISOString().slice(0, 10);
+
+    const empresa = {
+      rut: cfg.rut, razon_social: cfg.razon_social,
+      giro: cfg.giro || 'Servicios de Tecnología',
+      direccion: cfg.direccion || 'Santiago', comuna: cfg.comuna || 'Santiago',
+      region: cfg.region || 'Santiago', email: cfg.email || '',
+      acteco: cfg.acteco || '6209',
+      fecha_resolucion: cfg.fecha_resolucion, numero_resolucion: cfg.numero_resolucion,
+      ambiente: cfg.ambiente || 'produccion',
+    };
+
+    const docObj = {
+      tipo_documento: 39, folio, fecha_emision: fechaHoy,
+      receptor_rut: '66666666-6', receptor_nombre: receptorNombre || 'Consumidor Final',
+      items: [{ descripcion: descripcion || 'Suscripcion attempo', cantidad: 1, precio_unitario: neto, total_linea: neto }],
+      neto, iva, exento: 0, total: montoInt,
+    };
+
+    const dteXml    = buildDteXml(docObj, empresa);
+    const dteFirmado = signDte(dteXml, privateKeyPem, certPem, caf.xml_caf, clavePrivadaPem, {
+      tipoDoc: 39, rutEmisor: cfg.rut, folio, fechaEmision: fechaHoy,
+      rutReceptor: '66666666-6', montoTotal: montoInt,
     });
-    const rawText = await r.text();
-    console.log(`DTEMITE emit status=${r.status} body=${rawText.slice(0, 300)}`);
-    const data = JSON.parse(rawText);
-    return data.LinkPDF || data.ruta_pdf || data.url_pdf || data.pdf_url || null;
-  } catch(e) { console.error('emitirBoletaAttempo error:', e.message); return null; }
+    const envioDte = wrapEnvioDte(dteFirmado, empresa, { privateKeyPem, certPem, rutFirmante: cert.rut_firmante });
+    const { trackId } = await sendToSii(envioDte, empresa, cert.rut_firmante, privateKeyPem, certPem);
+
+    // Avanzar folio
+    await fetch(`${SUPABASE_URL}/rest/v1/dte_cafs?id=eq.${caf.id}&cliente_id=eq.${cid}`, {
+      method: 'PATCH', headers: { ...sh, Prefer: 'return=minimal' },
+      body: JSON.stringify({ folio_siguiente: folio + 1, updated_at: new Date().toISOString() })
+    }).catch(() => {});
+
+    console.log(`emitirBoletaAttempo OK folio=${folio} trackId=${trackId}`);
+    return { trackId, folio };
+  } catch(e) {
+    console.error('emitirBoletaAttempo error:', e.message);
+    return null;
+  }
 }
 
 async function handleWebpaySubReturn(req, res) {
@@ -1101,7 +1154,7 @@ async function handleWebpaySubReturn(req, res) {
 
   const PLAN_LABELS = { inicio:'Agenda Esencial', pro:'Pro', clinica_ia:'Business' };
   const planLabel = `${PLAN_LABELS[tipo_plan] ? PLAN_LABELS[tipo_plan] + ' ' : ''}${plan === 'anual' ? 'Anual' : 'Mensual'}`;
-  const dtePdf = await emitirBoletaAttempo(monto, `Suscripción attempo ${planLabel}`, cli?.nombre_negocio).catch(() => null);
+  const dteResult = await emitirBoletaAttempo(monto, `Suscripcion attempo ${planLabel}`, cli?.nombre_negocio).catch(() => null);
 
   // Notificación interna — se hace con await para que Vercel no corte el proceso
   try {
@@ -1109,6 +1162,9 @@ async function handleWebpaySubReturn(req, res) {
       const fechaHoy  = new Date().toLocaleDateString('es-CL', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
       const montoFmt  = `$${monto.toLocaleString('es-CL')}`;
       const referencia = commitData.buy_order || token_ws || '—';
+      const boletaInfo = dteResult
+        ? `<p style="font-size:12px;color:#6b7280;margin:16px 0 0">Boleta electrónica emitida al SII — Folio N° ${dteResult.folio} · Track ${dteResult.trackId}</p>`
+        : `<p style="font-size:12px;color:#e57373;margin:16px 0 0">⚠ Boleta pendiente de emitir (CAF Tipo 39 no cargado).</p>`;
 
       const html = `<div style="font-family:Inter,sans-serif;max-width:560px;margin:auto;padding:32px 24px">
         <img src="${BASE_URL}/logo_attempo.png" alt="attempo" style="height:32px;margin-bottom:24px">
@@ -1123,11 +1179,7 @@ async function handleWebpaySubReturn(req, res) {
           <tr style="border-bottom:1px solid #e5e7eb"><td style="padding:10px 0;color:#6b7280">Plataforma</td><td style="padding:10px 0;color:#1a1a2e">Webpay (Transbank)</td></tr>
           <tr><td style="padding:10px 0;color:#6b7280">Referencia</td><td style="padding:10px 0;font-size:12px;color:#6b7280;font-family:monospace">${referencia}</td></tr>
         </table>
-        ${dtePdf
-          ? `<a href="${dtePdf}" target="_blank" style="display:inline-block;background:#6C5CE4;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px">Ver boleta electrónica →</a>
-             <p style="font-size:12px;color:#9ca3af;margin-top:20px">Boleta emitida automáticamente vía DTEmite.</p>`
-          : `<a href="https://bte.sii.cl/" target="_blank" style="display:inline-block;background:#6C5CE4;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px">Emitir boleta en SII →</a>
-             <p style="font-size:12px;color:#9ca3af;margin-top:20px">Recuerda emitir la boleta electrónica por ${montoFmt} a nombre de ${cli?.nombre_negocio || 'este cliente'}.</p>`}
+        ${boletaInfo}
       </div>`;
 
       await fetch('https://api.resend.com/emails', {
@@ -1137,25 +1189,22 @@ async function handleWebpaySubReturn(req, res) {
       });
 
       if (cli?.email) {
-        const boletaBtn = dtePdf
-          ? `<a href="${dtePdf}" target="_blank" style="display:inline-block;background:#6C5CE4;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px;margin-bottom:8px">Descargar boleta electrónica →</a>`
+        const boletaCliente = dteResult
+          ? `<p style="font-size:13px;color:#6b7280;margin:0 0 24px">Tu boleta electrónica fue emitida al SII — Folio N° <strong>${dteResult.folio}</strong>.</p>`
           : '';
         const htmlCliente = `<div style="font-family:Inter,sans-serif;max-width:560px;margin:auto;padding:32px 24px">
           <img src="${BASE_URL}/logo_attempo.png" alt="attempo" style="height:32px;margin-bottom:24px">
           <h2 style="font-size:18px;font-weight:700;color:#1a1a2e;margin:0 0 8px">¡Tu pago fue recibido!</h2>
           <p style="font-size:14px;color:#374151;margin:0 0 8px">Hola <strong>${cli.nombre_negocio}</strong>, tu suscripción <strong>${planLabel}</strong> por <strong>${montoFmt}</strong> fue procesada exitosamente.</p>
           <p style="font-size:14px;color:#374151;margin:0 0 24px">Tu cuenta está activa y puedes acceder a todas las funcionalidades de tu plan.</p>
-          ${boletaBtn}
+          ${boletaCliente}
           <a href="https://app.attempo.cl/admin" target="_blank" style="display:inline-block;background:#f5f3ff;color:#6C5CE4;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px;border:1.5px solid #c4b5fd">Ir al panel →</a>
           <p style="font-size:12px;color:#9ca3af;margin-top:24px">attempo · <a href="https://attempo.cl" style="color:#6C5CE4;text-decoration:none">attempo.cl</a> · contacto@attempo.cl</p>
         </div>`;
-        const subjectCliente = dtePdf
-          ? `Tu boleta de suscripción attempo — ${planLabel}`
-          : `Tu suscripción attempo está activa — ${planLabel}`;
         await fetch('https://api.resend.com/emails', {
           method: 'POST',
           headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ from: 'attempo <noreply@attempo.cl>', to: [cli.email], subject: subjectCliente, html: htmlCliente })
+          body: JSON.stringify({ from: 'attempo <noreply@attempo.cl>', to: [cli.email], subject: `Tu suscripción attempo está activa — ${planLabel}`, html: htmlCliente })
         }).catch(e => console.error('webpay_sub_return email cliente error:', e.message));
       }
     }
@@ -1235,15 +1284,15 @@ async function handleWebpayRecReturn(req, res) {
 
   await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(cid)}`, { method:'PATCH', headers:{...sh,Prefer:'return=minimal'}, body:JSON.stringify(patch) }).catch(e => console.error('webpay_rec_return patch error:', e.message));
 
-  const dteDescRec = `Pack recordatorios attempo — ${cantidad} recordatorios (${subtipo})`;
-  const dtePdfRec  = await emitirBoletaAttempo(monto, dteDescRec, cli?.nombre_negocio).catch(() => null);
+  const dteDescRec = `Pack recordatorios attempo ${cantidad} recordatorios (${subtipo})`;
+  const dteResultRec = await emitirBoletaAttempo(monto, dteDescRec, cli?.nombre_negocio).catch(() => null);
 
   try {
     if (process.env.RESEND_API_KEY) {
       const montoFmt = `$${monto.toLocaleString('es-CL')}`;
-      const botoRec = dtePdfRec
-        ? `<a href="${dtePdfRec}" target="_blank" style="display:inline-block;background:#6C5CE4;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px">Ver boleta electrónica →</a><p style="font-size:12px;color:#9ca3af;margin-top:20px">Boleta emitida automáticamente vía DTEmite.</p>`
-        : `<a href="https://bte.sii.cl/" target="_blank" style="display:inline-block;background:#6C5CE4;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px">Emitir boleta en SII →</a>`;
+      const boletaRec = dteResultRec
+        ? `<p style="font-size:12px;color:#6b7280;margin:16px 0 0">Boleta emitida al SII — Folio N° ${dteResultRec.folio} · Track ${dteResultRec.trackId}</p>`
+        : `<p style="font-size:12px;color:#e57373;margin:16px 0 0">⚠ Boleta pendiente (CAF Tipo 39 no cargado).</p>`;
       const htmlRec = `<div style="font-family:Inter,sans-serif;max-width:560px;margin:auto;padding:32px 24px">
         <img src="${BASE_URL}/logo_attempo.png" alt="attempo" style="height:32px;margin-bottom:24px">
         <h2 style="font-size:18px;font-weight:700;color:#1a1a2e;margin:0 0 6px">Nuevo pago de pack recibido</h2>
@@ -1253,7 +1302,7 @@ async function handleWebpayRecReturn(req, res) {
           <tr style="border-bottom:1px solid #e5e7eb"><td style="padding:10px 0;color:#6b7280">Monto</td><td style="padding:10px 0;font-weight:700;font-size:18px;color:#1a1a2e">${montoFmt}</td></tr>
           <tr><td style="padding:10px 0;color:#6b7280">Plataforma</td><td style="padding:10px 0;color:#1a1a2e">Webpay (Transbank)</td></tr>
         </table>
-        ${botoRec}
+        ${boletaRec}
       </div>`;
       await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -1474,13 +1523,24 @@ async function confirmMPSubPayment(paymentId, extRef) {
     }
   } catch(e) { console.error('mp_sub_confirm rpc error:', e.message); return; }
 
+  const PLAN_LABELS_SUB = { inicio: 'Plan Inicio', pro: 'Plan Pro', clinica_ia: 'Plan Business' };
+  const planLabel = (PLAN_LABELS_SUB[tipo_plan] || 'attempo') + ' ' + (plan === 'anual' ? 'anual' : 'mensual');
+  const montoFmt  = '$' + Math.round(monto).toLocaleString('es-CL');
+
+  // Emitir boleta electrónica automáticamente
+  const dteResult = await emitirBoletaAttempo(monto, `Suscripcion attempo ${planLabel}`, cli?.nombre_negocio).catch(() => null);
+
   if (cli?.email && process.env.RESEND_API_KEY) {
-    const PLAN_LABELS_SUB = { inicio: 'Plan Inicio', pro: 'Plan Pro', clinica_ia: 'Plan Business' };
-    const planLabel = (PLAN_LABELS_SUB[tipo_plan] || 'attempo') + ' ' + (plan === 'anual' ? 'anual' : 'mensual');
-    const montoFmt  = '$' + Math.round(monto).toLocaleString('es-CL');
-    const htmlOk = `<div style="font-family:Inter,sans-serif;max-width:520px;margin:auto;padding:32px 24px"><img src="${BASE_URL}/logo_attempo.png" alt="attempo" style="height:36px;margin-bottom:28px"><h2 style="font-size:20px;font-weight:700;color:#1a1a2e;margin:0 0 8px">¡Pago recibido!</h2><p style="font-size:14px;color:#6b7280;margin:0 0 24px">Hola ${htmlEscape(cli.nombre_negocio)}, tu suscripción <strong>${htmlEscape(planLabel)}</strong> fue activada por <strong style="color:#6C5CE4">${montoFmt}</strong>.</p><a href="${BASE_URL}/admin.html" style="display:inline-block;padding:11px 24px;background:#6C5CE4;color:#fff;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Ir a mi panel →</a><p style="margin-top:32px;color:#bbb;font-size:11px">attempo · contacto@attempo.cl</p></div>`;
-    fetch('https://api.resend.com/emails', { method:'POST', headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({ from:'attempo <noreply@attempo.cl>', to:[cli.email], subject:`Suscripción activada — ${planLabel}`, html:htmlOk }) }).catch(() => {});
-    fetch('https://api.resend.com/emails', { method:'POST', headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({ from:'attempo <noreply@attempo.cl>', to:['contacto@attempo.cl'], subject:`Nuevo pago — ${cli.nombre_negocio} (${planLabel} ${montoFmt})`, html:htmlOk }) }).catch(() => {});
+    const boletaCliente = dteResult
+      ? `<p style="font-size:13px;color:#6b7280;margin:16px 0 0">Tu boleta electrónica fue emitida al SII — Folio N° <strong>${dteResult.folio}</strong>.</p>`
+      : '';
+    const boletaInterno = dteResult
+      ? `<p style="font-size:12px;color:#6b7280;margin:16px 0 0">Boleta emitida — Folio N° ${dteResult.folio} · Track ${dteResult.trackId}</p>`
+      : `<p style="font-size:12px;color:#e57373;margin:16px 0 0">⚠ Boleta pendiente (CAF Tipo 39 no cargado).</p>`;
+    const htmlCliente = `<div style="font-family:Inter,sans-serif;max-width:520px;margin:auto;padding:32px 24px"><img src="${BASE_URL}/logo_attempo.png" alt="attempo" style="height:36px;margin-bottom:28px"><h2 style="font-size:20px;font-weight:700;color:#1a1a2e;margin:0 0 8px">¡Pago recibido!</h2><p style="font-size:14px;color:#6b7280;margin:0 0 24px">Hola ${htmlEscape(cli.nombre_negocio)}, tu suscripción <strong>${htmlEscape(planLabel)}</strong> fue activada por <strong style="color:#6C5CE4">${montoFmt}</strong>.</p>${boletaCliente}<a href="${BASE_URL}/admin.html" style="display:inline-block;margin-top:24px;padding:11px 24px;background:#6C5CE4;color:#fff;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600">Ir a mi panel →</a><p style="margin-top:32px;color:#bbb;font-size:11px">attempo · contacto@attempo.cl</p></div>`;
+    const htmlInterno = `<div style="font-family:Inter,sans-serif;max-width:520px;margin:auto;padding:32px 24px"><h2 style="font-size:18px;font-weight:700;color:#1a1a2e;margin:0 0 8px">Nuevo pago MP — ${htmlEscape(cli.nombre_negocio)}</h2><p style="font-size:14px;color:#6b7280;margin:0 0 8px">${htmlEscape(planLabel)} · ${montoFmt} · PaymentID: ${paymentId}</p>${boletaInterno}</div>`;
+    fetch('https://api.resend.com/emails', { method:'POST', headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({ from:'attempo <noreply@attempo.cl>', to:[cli.email], subject:`Suscripción activada — ${planLabel}`, html:htmlCliente }) }).catch(() => {});
+    fetch('https://api.resend.com/emails', { method:'POST', headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json'}, body:JSON.stringify({ from:'attempo <noreply@attempo.cl>', to:['contacto@attempo.cl'], subject:`Nuevo pago MP — ${cli.nombre_negocio} (${planLabel} ${montoFmt})`, html:htmlInterno }) }).catch(() => {});
   }
 }
 
