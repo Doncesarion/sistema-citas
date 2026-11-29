@@ -5871,7 +5871,6 @@ function initModo() {
 }
 
 function sv(v, btn, skipPush) {
-  console.log('[attempo-route] sv() called with v=', v, 'skipPush=', skipPush, 'caller=', new Error().stack?.split('\n')[2]?.trim());
   const views = ['agenda','clientes','ventas','cotizaciones','bandeja','reportes','config','liquidaciones','evaluaciones','contactos','embudo'];
   views.forEach(n => {
     const el = document.getElementById('v-' + n);
@@ -13075,10 +13074,10 @@ renderWeekHeader();
 renderWeekBody();
 renderLista();
 
-// En móvil, vista Lista por defecto
+// En móvil, vista Lista por defecto (skipPush=true para no sobreescribir la URL antes del routing)
 if (window.innerWidth <= 768) {
   const tab = document.getElementById('vtab-lista');
-  if (tab) setCalView('lista', tab);
+  if (tab) setCalView('lista', tab, true);
 }
 
 // ── Sesión: cargar nombre del usuario ──
@@ -13962,7 +13961,6 @@ cargarVentas();
 /* ════ URL ROUTER ════ */
 function routeFromURL() {
   let pathname = window.location.pathname;
-  console.log('[attempo-route] routeFromURL called, pathname=', pathname, 'caller=', new Error().stack?.split('\n')[2]?.trim());
   try {
     const returnTo = sessionStorage.getItem('attempo_return_to');
     if (returnTo && (pathname === '/admin' || pathname === '/agenda')) {
@@ -15338,7 +15336,6 @@ let _tutCfgSub  = 0;
 let _tutSpotEl  = null;
 
 function tutInit() {
-  console.log('[attempo-route] tutInit called, path=', window.location.pathname, '_TUT_KEY=', localStorage.getItem(_TUT_KEY));
   if (localStorage.getItem(_TUT_KEY)) return;
   // No iniciar el tutorial si el usuario llegó a una sección específica (ej. /contactos al refrescar)
   const _tutPath = window.location.pathname;
