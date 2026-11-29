@@ -1103,6 +1103,14 @@ async function guardarCliente() {
   try {
     if (id) {
       await edgeFetch('actualizar', { ...datos, id });
+      // Si se ingresó nueva contraseña, actualizar también el usuario de login
+      if (pass && email) {
+        await fetch('/api/usuarios-admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-sa-token': saToken },
+          body: JSON.stringify({ action: 'reenviar-acceso', email, password: pass, cliente_id: id, nombre: contacto || negocio })
+        }).catch(() => {});
+      }
       showToast('Cliente actualizado');
     } else {
       const nuevoCliente = await edgeFetch('crear', { ...datos, password: pass });
