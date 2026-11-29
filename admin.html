@@ -385,7 +385,7 @@ body.is-dragging,body.is-dragging *{cursor:grabbing!important;user-select:none!i
 .lista-row.sel-mode{cursor:default}
 .lista-row.sel-mode.checked{background:rgba(108,92,228,0.06)}
 #bulk-bar{display:none;position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:2px solid rgba(108,92,228,0.18);padding:10px 20px;align-items:center;gap:10px;z-index:600;box-shadow:0 -4px 20px rgba(0,0,0,0.1)}
-@media(max-width:720px){#bulk-bar{padding:10px 14px;bottom:64px}}
+@media(max-width:720px){#bulk-bar{padding:10px 14px;bottom:calc(60px + env(safe-area-inset-bottom,0px))}}
 /* Búsqueda rápida */
 .busq-row{display:flex;align-items:center;gap:12px;padding:10px 16px;cursor:pointer;transition:background .1s;border-radius:0}
 .busq-row:hover,.busq-row.sel{background:rgba(108,92,228,0.07)}
@@ -2366,7 +2366,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
       <span id="lista-nav-lbl" style="font-size:13px;font-weight:600;color:var(--t1)"></span>
       <button class="ag-btn" onclick="navCal(1)"  style="width:40px;height:40px;font-size:20px">›</button>
     </div>
-    <div style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch">
+    <div id="lista-scroll" style="flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;min-height:0">
       <div id="lista-container" style="padding:16px 18px;display:flex;flex-direction:column;gap:14px;max-width:720px;margin:0 auto;width:100%"></div>
     </div>
   </div><!-- end cv-lista -->
@@ -11464,6 +11464,8 @@ function renderLista() {
 
     return `<div><div style="${headStyle}">${badge}${dayLabel}${addBtn}</div>${body}</div>`;
   }).join('');
+  // Mantener padding extra si select mode sigue activo en mobile
+  if (_selectMode && window.innerWidth <= 768) container.style.paddingBottom = '110px';
 }
 
 // Navigate calendar period
@@ -20816,6 +20818,9 @@ function _toggleSelectMode() {
   if (bar) bar.style.display = _selectMode ? 'flex' : 'none';
   if (currentCalView !== 'lista') setCalView('lista', document.getElementById('vtab-lista'));
   else renderLista();
+  // En mobile, agregar espacio al fondo para que la bulk-bar no tape el contenido
+  const lc = document.getElementById('lista-container');
+  if (lc && window.innerWidth <= 768) lc.style.paddingBottom = _selectMode ? '110px' : '16px';
 }
 
 function _toggleSelectCita(id, rowEl) {
