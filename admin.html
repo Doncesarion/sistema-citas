@@ -10385,7 +10385,7 @@ async function saveProfile() {
       const r = await fetch('/api/usuarios-admin', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-session-token': u.session_token || '' },
-        body: JSON.stringify({ action: 'force-cambiar-password', password_actual: passOld, password_nuevo: passNew })
+        body: JSON.stringify({ action: 'force-cambiar-password', email: u.email || '', password_actual: passOld, password_nuevo: passNew })
       });
       const j = await r.json();
       if (!j.ok) { toast('⚠ ' + (j.error || 'Contraseña actual incorrecta')); return; }
