@@ -1264,6 +1264,12 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   #cv-semana .chc .dn{font-size:11px!important}
   #cv-semana .evn{font-size:8px!important}
   #cv-semana .ev{padding:2px 3px!important}
+
+  /* BANDEJA: ocultar tabs que requieren configuración desde escritorio */
+  #bsectab-canales,#bsectab-widget{display:none!important}
+  /* Tab bar con scroll horizontal por si quedan tabs ajustadas */
+  #bandeja-sectabs{overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+  #bandeja-sectabs::-webkit-scrollbar{display:none}
 }
 
 /* ── 600px: todo muy compacto ── */
@@ -7439,6 +7445,10 @@ function showCfg(panel, btn, skipPush) {
 }
 
 function showBandejaTab(name, btn, skipPush) {
+  // En mobile, canales y widget-web no están disponibles → redirigir a conversaciones
+  if (window.innerWidth <= 768 && (name === 'canales' || name === 'widget')) {
+    name = 'conversaciones'; btn = null; skipPush = true;
+  }
   var tabs = ['conversaciones', 'chatbot', 'canales', 'recordatorios', 'widget'];
   tabs.forEach(function(t) {
     var panel = document.getElementById('bsec-' + t);
