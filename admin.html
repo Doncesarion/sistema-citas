@@ -10273,7 +10273,7 @@ async function openProfile() {
     const set = (id, val) => { const el = document.getElementById(id); if (el) el[el.tagName==='INPUT'||el.tagName==='TEXTAREA'?'value':'textContent'] = val; };
     set('pf-avatar', ini);
     set('pf-header-name', nombre);
-    set('pf-nombre', nombre);
+    set('profile-nombre', nombre);
     set('pf-email', email);
     // Cargar datos del negocio desde clientes_sistema (siempre accesible, correcto en impersonación)
     const cid = u.cliente_id;
@@ -10287,7 +10287,7 @@ async function openProfile() {
         const iniCompleto = nombreCompleto.trim().split(' ').slice(0,2).map(w=>w[0]||'').join('').toUpperCase() || '?';
         set('pf-avatar', iniCompleto);
         set('pf-header-name', nombreCompleto);
-        set('pf-nombre', nombreCompleto);
+        set('profile-nombre', nombreCompleto);
         set('pf-tel', d.contacto_tel || '');
         if (d.email) set('pf-email', d.email);
         set('pf-header-sub', `Administrador · ${d.nombre_negocio || ''}`);
@@ -10405,7 +10405,7 @@ async function pagarPlanFlow(plan) {
 }
 
 async function saveProfile() {
-  const nombre  = document.getElementById('pf-nombre')?.value.trim() || '';
+  const nombre  = document.getElementById('profile-nombre')?.value.trim() || '';
   const tel     = document.getElementById('pf-tel')?.value.trim()    || '';
   const passOld = document.getElementById('pf-pass-old')?.value      || '';
   const passNew = document.getElementById('pf-pass-new')?.value      || '';
@@ -13347,7 +13347,7 @@ function salirImpersonacion() {
       <!-- Información personal -->
       <div>
         <div style="font-size:11px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:var(--t4);margin-bottom:10px">Información personal</div>
-        <div class="fg"><label class="fl">Nombre completo</label><input class="fi" id="pf-nombre" placeholder="Tu nombre"></div>
+        <div class="fg"><label class="fl">Nombre completo</label><input class="fi" id="profile-nombre" placeholder="Tu nombre"></div>
         <div class="fg" style="margin-top:10px"><label class="fl">Email <span style="font-size:10px;color:var(--t4);font-weight:400">(no editable — es tu usuario de acceso)</span></label><input class="fi" id="pf-email" placeholder="tu@email.com" type="email" readonly></div>
         <div class="fg" style="margin-top:10px"><label class="fl">Teléfono de contacto</label><input class="fi" id="pf-tel" placeholder="+56 9 1234 5678" type="tel"></div>
       </div>
