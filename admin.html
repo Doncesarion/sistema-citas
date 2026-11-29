@@ -1282,9 +1282,9 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   /* CALENDARIO SEMANA: quitar min-width forzado para que quepan los 7 días sin scroll horizontal */
   #cv-semana .cal-wrap > .cal-head,
   #cv-semana .cal-wrap > .cal-body{min-width:0!important}
-  #cv-semana .cal-head{grid-template-columns:30px repeat(7,1fr)!important}
-  #cv-semana .cal-body{grid-template-columns:30px repeat(7,1fr)!important}
-  #cv-semana .tslot{width:30px!important;font-size:8px}
+  #cv-semana .cal-head{grid-template-columns:36px repeat(7,1fr)!important}
+  #cv-semana .cal-body{grid-template-columns:36px repeat(7,1fr)!important}
+  #cv-semana .tslot{width:36px!important;font-size:8px;padding-right:3px!important}
   #cv-semana .chc{font-size:8px!important;padding:4px 1px!important}
   #cv-semana .chc .dn{font-size:11px!important}
   #cv-semana .evn{font-size:8px!important}
@@ -1301,6 +1301,11 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
 @media (max-width:600px){
   .ntab{padding:5px 8px;font-size:11px}
   .ag-period{font-size:11px}
+
+  /* MODAL: step labels ocultos + fecha/hora en 1 columna */
+  .step-lbl{display:none!important}
+  .step-bar{padding:10px 16px 8px}
+  .modal .r2{grid-template-columns:1fr!important}
 
   /* THEINHEADER: título en línea propia */
   .thb .tt{flex:0 0 100%}
@@ -1369,10 +1374,10 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
   .modal .r2{grid-template-columns:1fr!important}
   .step-bar{padding:10px 16px 8px}
 
-  /* CALENDARIO: ancho tslot corregido para que no se corte la hora */
-  #cv-semana .cal-head{grid-template-columns:34px repeat(7,1fr)!important}
-  #cv-semana .cal-body{grid-template-columns:34px repeat(7,1fr)!important}
-  #cv-semana .tslot{font-size:7px!important;width:34px!important;padding-right:4px!important}
+  /* CALENDARIO: ancho tslot en pantallas muy pequeñas */
+  #cv-semana .cal-head{grid-template-columns:32px repeat(7,1fr)!important}
+  #cv-semana .cal-body{grid-template-columns:32px repeat(7,1fr)!important}
+  #cv-semana .tslot{font-size:7px!important;width:32px!important;padding-right:3px!important}
 
   /* VENTAS tabla: ocultar Monto, mostrar solo Fecha/Cliente/Estado */
   #v-ventas table th:last-child,#v-ventas table td:last-child{display:table-cell!important}
