@@ -19,29 +19,37 @@
       --danger:#DC2626; --danger-light:#FEF2F2;
       --success:#16A34A; --success-light:#F0FDF4;
       --radius-sm:10px;
+      --blob1: rgba(124,58,237,0.12);
+      --blob2: rgba(79,70,229,0.12);
+      --dot-bg: rgba(255,255,255,0.04);
+      caret-color:#6C5CE4;
     }
+
+    html, body { overflow-x: clip; }
+
+    ::selection { background:rgba(108,92,228,0.18); color:#0F172A; }
 
     body {
       font-family:'Geist',-apple-system,sans-serif;
       background:linear-gradient(135deg, #0F172A 0%, #1E1B4B 50%, #0F172A 100%);
       min-height:100vh;
       display:flex; align-items:center; justify-content:center;
-      padding:20px; position:relative; overflow:hidden;
+      padding:20px; position:relative;
     }
 
     body::before {
       content:'';
       position:absolute; inset:0;
       background:
-        radial-gradient(ellipse at 20% 50%, rgba(124,58,237,0.15) 0%, transparent 50%),
-        radial-gradient(ellipse at 80% 20%, rgba(79,70,229,0.15) 0%, transparent 50%);
+        radial-gradient(ellipse at 20% 50%, var(--blob1) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 20%, var(--blob2) 0%, transparent 50%);
       pointer-events:none;
     }
 
     body::after {
       content:'';
       position:absolute; inset:0;
-      background-image:radial-gradient(circle, rgba(255,255,255,0.05) 1px, transparent 1px);
+      background-image:radial-gradient(circle, var(--dot-bg) 1px, transparent 1px);
       background-size:32px 32px;
       pointer-events:none;
     }
@@ -72,24 +80,25 @@
 
     .logo-area { text-align:center; margin-bottom:32px; }
     .logo-img { width:64px; height:64px; border-radius:18px; margin-bottom:14px; box-shadow:0 8px 24px rgba(79,70,229,0.3); }
-    .brand-name { font-size:26px; font-weight:700; color:var(--black); letter-spacing:-1px; }
+    .brand-name { font-size:26px; font-weight:700; color:var(--black); letter-spacing:-1px; text-wrap:balance; }
     .brand-name span { color:var(--black); }
     .brand-sub { font-size:13px; color:var(--gray-400); margin-top:4px; }
 
-    .login-title { font-size:20px; font-weight:700; color:#6C5CE4; text-align:center; margin-bottom:4px; }
+    .login-title { font-size:20px; font-weight:700; color:#6C5CE4; text-align:center; margin-bottom:4px; text-wrap:balance; }
     .login-sub   { font-size:13px; color:var(--gray-500); text-align:center; margin-bottom:28px; }
 
     .form-group { margin-bottom:16px; }
-    .form-label { display:block; font-size:12px; font-weight:600; color:var(--gray-500); text-transform:uppercase; letter-spacing:0.5px; margin-bottom:7px; }
+    .form-label { display:block; font-size:12px; font-weight:600; color:var(--gray-500); margin-bottom:7px; }
 
     .form-input {
       width:100%; background:var(--gray-50);
       border:1.5px solid var(--gray-200);
       border-radius:var(--radius-sm); padding:12px 14px;
       font-size:14px; font-family:'Geist',sans-serif;
-      color:var(--black); outline:none; transition:all 0.2s;
+      color:var(--black); outline:none; transition:border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
     }
     .form-input:focus { border-color:var(--accent); background:var(--white); box-shadow:0 0 0 3px rgba(79,70,229,0.1); }
+    .form-input:focus-visible { border-color:var(--accent); background:var(--white); box-shadow:0 0 0 3px rgba(108,92,228,0.15); outline:none; }
     .form-input.error { border-color:var(--danger); background:var(--danger-light); }
 
     .password-wrap { position:relative; }
@@ -113,12 +122,13 @@
       background:linear-gradient(135deg, var(--purple), var(--accent));
       color:white; border:none; border-radius:var(--radius-sm);
       font-size:15px; font-weight:600; cursor:pointer;
-      font-family:'Geist',sans-serif; transition:all 0.2s;
+      font-family:'Geist',sans-serif; transition:transform 0.2s, box-shadow 0.2s, opacity 0.2s;
       box-shadow:0 4px 12px rgba(79,70,229,0.3);
       display:flex; align-items:center; justify-content:center; gap:8px;
       min-height:48px;
     }
     .btn-login:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(79,70,229,0.4); }
+    .btn-login:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     .btn-login:disabled { opacity:0.7; cursor:not-allowed; transform:none; }
 
     .spinner {
@@ -197,6 +207,9 @@
       .brand-name{font-size:20px}
       .login-title{font-size:17px}
       .modal-box{padding:24px 18px;border-radius:14px;max-width:calc(100vw - 24px)}
+    }
+    @media(prefers-reduced-motion:reduce){
+      *,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important}
     }
   </style>
 </head>
