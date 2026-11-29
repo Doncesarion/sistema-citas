@@ -212,6 +212,13 @@
     }
     .login-link a { color: var(--purple); font-weight: 600; text-decoration: none; }
     .login-link a:hover { text-decoration: underline; }
+    .oauth-wrap{margin-bottom:4px}
+    .btn-oauth{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:11px 16px;border:1.5px solid #E2E8F0;border-radius:10px;background:#fff;cursor:pointer;font-size:14px;font-weight:500;color:#374151;margin-bottom:10px;transition:border-color .2s,box-shadow .2s;text-decoration:none;box-sizing:border-box}
+    .btn-oauth:last-of-type{margin-bottom:0}
+    .btn-oauth:hover{border-color:#6C5CE4;box-shadow:0 2px 8px rgba(108,92,228,.15)}
+    .btn-oauth:focus-visible{outline:2px solid #6C5CE4;outline-offset:2px}
+    .oauth-sep{display:flex;align-items:center;gap:12px;margin:20px 0 16px;color:#9CA3AF;font-size:12px}
+    .oauth-sep::before,.oauth-sep::after{content:'';flex:1;height:1px;background:#E5E7EB}
     @media(prefers-reduced-motion:reduce){
       *,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important}
     }
@@ -228,6 +235,18 @@
 
       <h2>Crea tu cuenta gratis</h2>
       <p class="subtitle">14 días de prueba. Sin tarjeta de crédito.</p>
+
+      <div class="oauth-wrap">
+        <a href="/api/oauth-login?provider=google" class="btn-oauth">
+          <svg width="18" height="18" viewBox="0 0 18 18" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.875 2.684-6.615z"/><path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.18l-2.908-2.259c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332A8.997 8.997 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.964 10.71A5.41 5.41 0 0 1 3.682 9c0-.593.102-1.17.282-1.71V4.958H.957A8.996 8.996 0 0 0 0 9c0 1.452.348 2.827.957 4.042l3.007-2.332z"/><path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0A8.997 8.997 0 0 0 .957 4.958L3.964 7.29C4.672 5.163 6.656 3.58 9 3.58z"/></svg>
+          Registrarse con Google
+        </a>
+        <a href="/api/oauth-login?provider=microsoft" class="btn-oauth">
+          <svg width="18" height="18" viewBox="0 0 21 21" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="0" y="0" width="10" height="10" fill="#f25022"/><rect x="11" y="0" width="10" height="10" fill="#7fba00"/><rect x="0" y="11" width="10" height="10" fill="#00a4ef"/><rect x="11" y="11" width="10" height="10" fill="#ffb900"/></svg>
+          Registrarse con Microsoft
+        </a>
+      </div>
+      <div class="oauth-sep">o completa el formulario</div>
 
       <form id="regForm" novalidate>
 
@@ -336,6 +355,16 @@
   </div>
 
   <script>
+    // Mostrar error OAuth si fue redirigido desde oauth-login
+    (function(){
+      var _oauthErr = new URLSearchParams(window.location.search).get('oauth_error');
+      if (_oauthErr) {
+        var _omsgs = { error_crear_cuenta:'Error al crear tu cuenta. Intenta nuevamente.', error_crear_usuario:'Error al crear tu cuenta. Intenta nuevamente.', acceso_cancelado:'Registro cancelado.', sin_email:'No se pudo obtener tu email. Intenta con otro método.', error_proveedor:'Error al conectar. Intenta nuevamente.' };
+        var _el = document.getElementById('errMsg');
+        if (_el) { _el.textContent = _omsgs[_oauthErr] || 'Error al registrarse.'; _el.style.display = 'block'; }
+      }
+    })();
+
     document.getElementById('regForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn    = document.getElementById('btnReg');
