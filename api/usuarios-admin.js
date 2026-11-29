@@ -222,12 +222,13 @@ export default async function handler(req, res) {
     const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
     const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' };
 
+    const ident = email.toLowerCase();
     const rGet = await fetch(
-      `${SUPABASE_URL}/rest/v1/usuarios?email=eq.${encodeURIComponent(email.toLowerCase())}&select=id,password`,
+      `${SUPABASE_URL}/rest/v1/usuarios?or=(email.eq.${encodeURIComponent(ident)},username.eq.${encodeURIComponent(ident)})&select=id,password&limit=1`,
       { headers: sh }
     );
     const rows = await rGet.json();
-    if (!rows.length) return res.status(401).json({ error: 'Usuario no encontrado' });
+    if (!Array.isArray(rows) || !rows.length) return res.status(401).json({ error: 'Usuario no encontrado' });
     const u = rows[0];
 
     const ok = await verifyHash(password_actual, u.password);
