@@ -5329,6 +5329,15 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
       <!-- Estado global -->
       <div id="fact-estado-banner" style="display:none;padding:10px 14px;border-radius:var(--r);font-size:12px;margin-bottom:14px"></div>
 
+      <!-- Estado DTE — 3 pasos -->
+      <div id="fact-pasos" class="card" style="padding:16px 20px;margin-bottom:12px">
+        <div style="font-size:13px;font-weight:600;color:var(--t1);margin-bottom:4px">Checklist de activación DTE</div>
+        <div style="font-size:12px;color:var(--t3);margin-bottom:12px">attempo emite boletas electrónicas directamente al SII. Completa los 3 pasos para activar la emisión automática.</div>
+        <div id="fact-pasos-lista" style="display:flex;flex-direction:column;gap:8px">
+          <div style="font-size:12px;color:var(--t3)">Cargando estado...</div>
+        </div>
+      </div>
+
       <!-- Tipo de documento -->
       <div class="card" style="padding:20px;margin-bottom:12px">
         <div style="font-size:13px;font-weight:500;color:var(--t1);margin-bottom:4px">Tipo de documento</div>
@@ -5400,6 +5409,22 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
         <div style="font-size:13px;font-weight:500;color:var(--t1);margin-bottom:2px">Certificado digital</div>
         <div style="font-size:12px;color:var(--t3);margin-bottom:14px">Archivo .p12 o .pfx obtenido del SII. Se guarda cifrado en attempo, nunca se muestra en texto plano.</div>
         <div id="fact-cert-estado" style="font-size:12px;color:var(--t3);margin-bottom:12px">Sin certificado cargado.</div>
+
+        <!-- Guía para obtener el certificado (visible solo si no hay cert) -->
+        <div id="fact-cert-guia" style="display:none;padding:14px 16px;background:#fffbeb;border:1px solid #fde68a;border-radius:var(--r);margin-bottom:14px;font-size:12px;line-height:1.9;color:var(--t2)">
+          <div style="font-weight:600;color:#92400e;margin-bottom:6px">¿Cómo obtener tu certificado digital?</div>
+          <div style="color:var(--t2)">
+            <strong>1.</strong> Ve a <strong>sii.cl</strong> e inicia sesión con tu RUT y clave tributaria<br>
+            <strong>2.</strong> En el menú: <strong>Servicios online → Clave tributaria → Obtener certificado digital</strong><br>
+            <strong>3.</strong> Sigue el asistente y descarga el archivo <strong>.pfx</strong> (también puede llamarse .p12)<br>
+            <strong>4.</strong> Guarda la contraseña que te muestra el SII — la necesitarás al subirlo aquí<br>
+            <strong>5.</strong> Sube el archivo y escribe la contraseña en los campos de abajo
+          </div>
+          <div style="margin-top:10px;padding:8px 10px;background:#fef3c7;border-radius:6px;font-size:11px;color:#78350f">
+            ⚠ El certificado digital es obligatorio para emitir boletas electrónicas SII. Sin él no es posible firmar los documentos tributarios.
+          </div>
+        </div>
+
         <div style="display:flex;flex-direction:column;gap:8px">
           <input id="fact-cert-file" type="file" accept=".p12,.pfx" style="font-size:12px">
           <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Contraseña del certificado</label>
@@ -5411,7 +5436,23 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
       <!-- CAF (folios) -->
       <div class="card" style="padding:20px;margin-bottom:12px">
         <div style="font-size:13px;font-weight:500;color:var(--t1);margin-bottom:2px">CAF — Código de Autorización de Folios</div>
-        <div style="font-size:12px;color:var(--t3);margin-bottom:14px">Descarga el archivo CAF desde <strong>sii.cl → Servicios online → Factura Electrónica → Administración de CAF</strong>. Sube un archivo por cada tipo de documento.</div>
+        <div style="font-size:12px;color:var(--t3);margin-bottom:10px">Autorización de folios emitida por el SII. Debes subir un archivo por cada tipo de documento que uses.</div>
+        <details style="margin-bottom:14px">
+          <summary style="cursor:pointer;font-size:12px;color:var(--a);font-weight:500;list-style:none;display:flex;align-items:center;gap:4px">
+            ⓘ ¿Cómo obtener el CAF desde el SII?
+          </summary>
+          <div style="margin-top:8px;padding:14px 16px;background:var(--adim);border-radius:var(--r);font-size:12px;line-height:1.9;color:var(--t2)">
+            <strong>1.</strong> Ve a <strong>sii.cl</strong> e inicia sesión con tu RUT empresa<br>
+            <strong>2.</strong> Menú → <strong>Servicios online → Factura Electrónica → Administración de CAF</strong><br>
+            <strong>3.</strong> Haz clic en <strong>Solicitar timbraje electrónico</strong><br>
+            <strong>4.</strong> Selecciona el tipo de documento:<br>
+            &nbsp;&nbsp;&nbsp;• <strong>Tipo 39</strong> — Boleta Electrónica de ventas (con IVA 19%)<br>
+            &nbsp;&nbsp;&nbsp;• <strong>Tipo 41</strong> — Boleta Exenta Electrónica (sin IVA, servicios de salud)<br>
+            <strong>5.</strong> Ingresa la cantidad de folios (mínimo 50, recomendado 100)<br>
+            <strong>6.</strong> Descarga el archivo <strong>XML</strong> que te entrega el SII<br>
+            <strong>7.</strong> Sube ese XML aquí — attempo lo activará automáticamente
+          </div>
+        </details>
         <div id="fact-cafs-lista" style="margin-bottom:12px;font-size:12px;color:var(--t3)">Cargando CAFs...</div>
         <div style="border:1px dashed var(--b2);border-radius:var(--r);padding:12px 14px;background:var(--adim)">
           <label style="font-size:11px;color:var(--t3);display:block;margin-bottom:6px">Subir nuevo CAF (XML)</label>
@@ -14502,6 +14543,54 @@ function onbCheckStep(stepId) {
 let _factConfig        = {};
 let _currentBoletaCita = null;
 let _boletaExtraItems  = [];   // [{desc, monto}]
+let _dteHasCert        = false;
+let _dteHasCaf         = false;
+
+function _actualizarSetupDte(hasDatos, hasCert, hasCaf) {
+  _dteHasCert = hasCert;
+  _dteHasCaf  = hasCaf;
+  const lista = document.getElementById('fact-pasos-lista');
+  if (!lista) return;
+  const paso = (ok, titulo, desc) =>
+    `<div style="display:flex;align-items:flex-start;gap:12px;padding:10px 12px;border-radius:var(--r);background:${ok?'#f0fdf4':'var(--adim)'};border:1px solid ${ok?'#bbf7d0':'var(--b1)'}">
+      <div style="width:22px;height:22px;border-radius:50%;background:${ok?'#059669':'#d97706'};color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0;margin-top:1px">${ok?'✓':'!'}</div>
+      <div>
+        <div style="font-size:12px;font-weight:600;color:var(--t1)">${titulo}</div>
+        <div style="font-size:11px;color:${ok?'#059669':'var(--t3)'};margin-top:2px">${desc}</div>
+      </div>
+    </div>`;
+  lista.innerHTML = [
+    paso(hasDatos, 'Datos emisor', hasDatos ? 'RUT y datos del negocio configurados' : 'Completa tu RUT, razón social y resolución SII en la sección de abajo'),
+    paso(hasCert,  'Certificado digital (.p12)', hasCert ? 'Certificado cargado y activo' : 'No tienes certificado — sigue la guía de la sección certificado para obtenerlo desde el SII'),
+    paso(hasCaf,   'CAF (folios autorizados)', hasCaf ? 'CAF cargado con folios disponibles' : 'Sin folios — solicita el timbraje en sii.cl y sube el XML siguiendo la guía de abajo'),
+  ].join('');
+  const certGuia = document.getElementById('fact-cert-guia');
+  if (certGuia) certGuia.style.display = !hasCert ? 'block' : 'none';
+  const probeEl = document.getElementById('fact-dte-probe');
+  if (probeEl) probeEl.style.display = (hasDatos && hasCert && hasCaf) ? 'block' : 'none';
+}
+
+async function _checkDteStatusParaModal(avisoEl) {
+  const tok = localStorage.getItem('attempo_session_token') || '';
+  if (!tok) return;
+  try {
+    const [certR, cafR] = await Promise.all([
+      fetch('/api/dte?action=cert',  { headers: { Authorization: `Bearer ${tok}` } }),
+      fetch('/api/dte?action=cafs',  { headers: { Authorization: `Bearer ${tok}` } }),
+    ]);
+    const cert = certR.ok ? await certR.json() : null;
+    const cafs = cafR.ok  ? await cafR.json()  : [];
+    _dteHasCert = !!cert;
+    _dteHasCaf  = Array.isArray(cafs) && cafs.some(c => c.folio_siguiente <= c.folio_hasta);
+    if (!_dteHasCert || !_dteHasCaf) {
+      const partes = [];
+      if (!_dteHasCert) partes.push('certificado digital (.p12)');
+      if (!_dteHasCaf)  partes.push('CAF de folios');
+      avisoEl.innerHTML = `⚠ Falta configurar: <strong>${partes.join(' y ')}</strong>. Ve a <button onclick="closeBoleta();sv('config');showCfg('facturacion',document.getElementById('ctab-facturacion'))" style="background:none;border:none;color:#92400e;font-weight:700;text-decoration:underline;cursor:pointer;font-size:12px;padding:0">Configuración → Facturación</button> para completar la activación DTE.`;
+      avisoEl.style.display = 'block';
+    }
+  } catch(_) {}
+}
 
 async function cargarCanales() {
   const cid = await getClienteId();
@@ -14791,6 +14880,7 @@ async function cargarFacturacion() {
   const g = id => document.getElementById(id);
   const tok = localStorage.getItem('attempo_session_token') || '';
   const headers = { Authorization: `Bearer ${tok}` };
+  let _setupDatos = false, _setupCert = false, _setupCaf = false;
 
   // Cargar config DTE
   try {
@@ -14809,6 +14899,7 @@ async function cargarFacturacion() {
         if (g('fact-num-resol'))   g('fact-num-resol').value   = cfg.numero_resolucion ?? '';
         if (g('fact-acteco'))      g('fact-acteco').value      = cfg.acteco        || '';
         if (g('fact-ambiente'))    g('fact-ambiente').value    = cfg.ambiente      || 'produccion';
+        _setupDatos = !!(cfg.rut && cfg.razon_social && cfg.fecha_resolucion);
         // Actualizar banner estado
         const banner = g('fact-estado-banner');
         if (banner) {
@@ -14833,6 +14924,7 @@ async function cargarFacturacion() {
       const cafs = await r.json();
       const listaEl = g('fact-cafs-lista');
       const TIPO_NOM = { 33:'Factura Electrónica', 34:'Factura No Afecta/Exenta', 39:'Boleta Electrónica (con IVA)', 41:'Boleta Exenta Electrónica' };
+      _setupCaf = Array.isArray(cafs) && cafs.some(c => c.folio_siguiente <= c.folio_hasta);
       if (listaEl) {
         if (!Array.isArray(cafs) || !cafs.length) {
           listaEl.textContent = 'Sin CAFs cargados.';
@@ -14859,6 +14951,7 @@ async function cargarFacturacion() {
       if (r.ok) {
         const cert = await r.json();
         if (cert) {
+          _setupCert = true;
           const fecha = cert.created_at ? new Date(cert.created_at).toLocaleDateString('es-CL') : '—';
           const rutTxt = cert.rut_firmante ? ` — RUT ${cert.rut_firmante}` : '';
           certEl.textContent = `✓ Certificado activo${rutTxt} (subido ${fecha})`;
@@ -14881,6 +14974,8 @@ async function cargarFacturacion() {
   try { _factConfig = JSON.parse(localStorage.getItem(_factKey('attempo_facturacion')) || '{}'); } catch(e) { _factConfig = {}; }
   if (g('fact-honorarios')) g('fact-honorarios').checked = (_factConfig.tipo || 'honorarios') === 'honorarios';
   if (g('fact-venta'))      g('fact-venta').checked      = _factConfig.tipo === 'venta';
+
+  _actualizarSetupDte(_setupDatos, _setupCert, _setupCaf);
 }
 
 async function guardarFacturacion(btn) { await guardarDteConfig(btn); }
@@ -15015,11 +15110,7 @@ async function _ensureServicios() {
 
 function openBoletaModal(cita) {
   if (!cita) return;
-  try { _factConfig = JSON.parse(localStorage.getItem('attempo_facturacion') || '{}'); } catch(e) { _factConfig = {}; }
-  if (!_factConfig.rut) {
-    toast('Primero configura tus datos en Configuración → Facturación');
-    return;
-  }
+  try { _factConfig = JSON.parse(localStorage.getItem(_factKey('attempo_facturacion')) || localStorage.getItem('attempo_facturacion') || '{}'); } catch(e) { _factConfig = {}; }
   _currentBoletaCita = cita;
   _boletaExtraItems  = [];
   _ensureServicios().then(() => renderBoletaItems());
@@ -15029,12 +15120,17 @@ function openBoletaModal(cita) {
   const emailBtn = document.getElementById('bol-btn-email');
   if (emailBtn) {
     emailBtn.style.display = 'inline-flex';
-    const hasDte = !!((_factConfig || {}).dtemite_usuario);
-    emailBtn.textContent = hasDte ? 'Emitir DTE + enviar' : 'Enviar por email';
-    emailBtn.title = hasDte ? 'Emite boleta electrónica SII y envía al cliente' : 'Envía boleta interna por email';
+    emailBtn.textContent = 'Emitir boleta SII + enviar';
+    emailBtn.title = 'Emite boleta electrónica directamente al SII y envía al cliente';
   }
   const tituloEl = document.querySelector('#boleta-ov .modal-title');
-  if (tituloEl) tituloEl.textContent = ((_factConfig || {}).dtemite_usuario) ? 'Emitir boleta electrónica' : 'Emitir boleta';
+  if (tituloEl) tituloEl.textContent = 'Emitir boleta electrónica';
+  const avisoEl = document.getElementById('bol-dte-aviso');
+  if (avisoEl) {
+    avisoEl.style.display = 'none';
+    // Verificar estado DTE en background — si falta algo mostrar aviso
+    _checkDteStatusParaModal(avisoEl);
+  }
   updateBoletaPreview();
   document.getElementById('boleta-ov').classList.add('open');
 }
@@ -19067,6 +19163,8 @@ async function actualizarComision(especialistaId, pct, inputEl) {
       <button class="mclose" onclick="closeBoleta()">×</button>
     </div>
     <div class="mbody" style="gap:12px">
+      <!-- Aviso DTE incompleto (visible solo si falta cert/CAF) -->
+      <div id="bol-dte-aviso" style="display:none;padding:10px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:var(--r);font-size:12px;color:#92400e;line-height:1.6"></div>
       <!-- Receptor -->
       <div style="background:var(--adim);border:1px solid var(--b1);border-radius:var(--r);padding:14px 16px">
         <div style="font-size:10px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--t3);margin-bottom:10px">Receptor</div>
