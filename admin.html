@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Attempo — Agenda</title>
+<title>attempo — Agenda</title>
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/png" href="/logo_attempo.png">
 <link rel="apple-touch-icon" href="/logo_attempo.png">
@@ -6088,7 +6088,7 @@ function sv(v, btn, skipPush) {
   if (_mobActive) _mobActive.classList.add('on');
 
   const _titles = {agenda:'Agenda',clientes:'Clientes',ventas:'Ventas',cotizaciones:'Cotizaciones',bandeja:'Mensajes',reportes:'Reportes',config:'Configuración',liquidaciones:'Mis transferencias',evaluaciones:'Evaluaciones',contactos:'Contactos CRM',embudo:'Pipeline CRM','reportes-crm':'Reportes CRM'};
-  document.title = 'Attempo — ' + (_titles[v] || 'Dashboard');
+  document.title = 'attempo — ' + (_titles[v] || 'Dashboard');
 
   if (v === 'ventas')        cargarVentas();
   if (v === 'cotizaciones')  initCotizaciones();
