@@ -151,6 +151,15 @@
 [data-theme=dark] .k-col{background:var(--surface)!important;border-color:var(--b1)!important}
 [data-theme=dark] .k-card{background:var(--surface-hi)!important;border-color:var(--b1)!important}
 [data-theme=dark] .k-col.drag-over{background:rgba(139,124,248,.1)!important;border-color:var(--a)!important}
+/* Dark mode: selects, horarios, wizard, sidebar */
+[data-theme=dark] .fs{background:#1C1A32!important;color:var(--t1)!important;border-color:var(--b1)!important;background-image:url("data:image/svg+xml,%3Csvg width='10' height='6' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236C5CE4' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 10px center!important}
+[data-theme=dark] #hor-dias > div > div:first-child{background:rgba(255,255,255,.04)!important}
+[data-theme=dark] #setup-wizard > div{background:#1C1A32!important;box-shadow:0 20px 60px rgba(0,0,0,.7)!important}
+[data-theme=dark] .sb{background:#15132A!important}
+@media(max-width:600px){
+  #fact-emisor-grid-dir{grid-template-columns:1fr 1fr!important}
+  #fact-emisor-grid-resol{grid-template-columns:1fr 1fr!important}
+}
 
 html,body{height:100%;overflow:hidden}
 body{font-family:var(--font);background:var(--bg);background-image:var(--bg-grad);color:var(--t1);font-size:13px;line-height:1.5;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;overscroll-behavior-y:none}
@@ -1768,7 +1777,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
 
 <!-- ═══ WIZARD SETUP-FIRST ═══ -->
 <div id="setup-wizard" style="display:none;position:fixed;inset:0;z-index:9000;background:rgba(10,8,25,0.6);backdrop-filter:blur(4px);align-items:center;justify-content:center;padding:16px">
-  <div style="background:#fff;border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,0.3);max-width:460px;width:100%;overflow:hidden">
+  <div style="background:var(--surface-hi);border-radius:16px;box-shadow:0 20px 60px rgba(0,0,0,0.3);max-width:460px;width:100%;overflow:hidden;border:1px solid var(--b1)">
     <div style="background:linear-gradient(135deg,var(--a),var(--a3));padding:24px 24px 20px">
       <div style="display:flex;align-items:flex-start;justify-content:space-between">
         <div>
@@ -5324,7 +5333,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
           </div>
           <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Giro comercial</label>
             <input id="fact-giro" type="text" placeholder="Ej: SERV INTEG.DE SALUD EN AREA MEDICA" class="fi" style="width:100%"></div>
-          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px">
+          <div id="fact-emisor-grid-dir" style="display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px">
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Dirección</label>
               <input id="fact-dir" type="text" placeholder="Av. Providencia 1234" class="fi" style="width:100%"></div>
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Comuna</label>
@@ -5332,7 +5341,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Ciudad</label>
               <input id="fact-region" type="text" placeholder="Santiago" class="fi" style="width:100%"></div>
           </div>
-          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+          <div id="fact-emisor-grid-resol" style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">Fecha resolución SII</label>
               <input id="fact-fecha-resol" type="date" class="fi" style="width:100%"></div>
             <div><label style="font-size:11px;color:var(--t3);display:block;margin-bottom:4px">N° resolución SII</label>
@@ -5380,7 +5389,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
     </div>
 
     <!-- Prueba de emisión -->
-    <div class="card" style="padding:20px;margin-top:12px">
+    <div id="fact-dte-probe" class="card" style="padding:20px;margin-top:12px;display:none">
       <div style="font-size:13px;font-weight:500;color:var(--t1);margin-bottom:4px">Probar emisión DTE</div>
       <div style="font-size:12px;color:var(--t3);margin-bottom:14px">Emite un documento de prueba al SII con datos ficticios para verificar que todo funciona.</div>
       <div id="fact-prueba-resultado" style="font-size:12px;margin-bottom:10px;display:none"></div>
@@ -7431,6 +7440,8 @@ function showCfg(panel, btn, skipPush) {
     const el = document.getElementById('cfg-' + p);
     if (el) el.style.display = p === panel ? 'block' : 'none';
   });
+  const dteProbe = document.getElementById('fact-dte-probe');
+  if (dteProbe) dteProbe.style.display = panel === 'facturacion' ? 'block' : 'none';
   ['general','profesionales','horarios','servicios','pagos','facturacion'].forEach(p => {
     const t = document.getElementById('ctab-' + p);
     if (t) t.classList.toggle('on', p === panel);
