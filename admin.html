@@ -13745,6 +13745,17 @@ function _updateInsight(citas) {
   }
 
   if (!message) {
+    // Tip estacional
+    const _smm = now.getMonth() + 1, _sdd = now.getDate();
+    if      (_smm === 11 && _sdd >= 20) message = 'Fin de año se acerca. ¿Tienes tus últimas semanas con agenda llena?';
+    else if (_smm === 12 && _sdd <= 15) message = 'Diciembre se llena rápido — bloquea el 24 y 31 con tiempo.';
+    else if (_smm === 12 && _sdd >= 16) message = '¡Últimos días del año! Cierra tus reservas antes del 24.';
+    else if (_smm === 1  && _sdd <= 15) message = 'Regreso post-fiestas: activa una promo y llena la agenda de enero.';
+    else if (_smm === 3  && _sdd >= 20) message = 'Semana Santa se acerca. Bloquea ya los días que no atenderás.';
+    else if (_smm === 9  && _sdd >= 10 && _sdd <= 20) message = 'Fiestas Patrias cerca. ¿Tienes lista tu disponibilidad para el puente?';
+  }
+
+  if (!message) {
     if (total >= 500 && total % 100 < 5)     { message = `Superaste las ${Math.floor(total/100)*100} reservas totales.`; }
     else if (pacientes >= 100 && pacientes % 50 < 3) { message = `Ya tienes más de ${Math.floor(pacientes/50)*50} pacientes registrados.`; }
     else if (citasMes.length > 0)             { message = `Este mes llevas ${citasMes.length} reserva${citasMes.length!==1?'s':''} programada${citasMes.length!==1?'s':''}.`; }
@@ -13766,26 +13777,61 @@ function _renderSidebarInsights() {
   const citas = window._citasAgenda || [];
   if (!citas.length) { el.style.display = 'none'; return; }
 
-  const CANCEL = ['cancelada','canceled','cancelled'];
-  const NOSHOW = ['no-show','inasistencia','no_show'];
+  const CANCEL  = ['cancelada','canceled','cancelled'];
+  const NOSHOW  = ['no-show','inasistencia','no_show'];
+  const ONLINE  = ['flow','mercadopago','klap','webpay','stripe'];
   const now = new Date();
+
+  // ── Esta semana ─────────────────────────────────────────────
   const dow = now.getDay();
   const diffMon = dow === 0 ? -6 : 1 - dow;
   const mon = new Date(now); mon.setDate(now.getDate() + diffMon); mon.setHours(0,0,0,0);
   const sun = new Date(mon); sun.setDate(mon.getDate() + 6);
   const monStr = mon.toISOString().split('T')[0];
   const sunStr = sun.toISOString().split('T')[0];
-
   const weekCitas  = citas.filter(c => c.fecha >= monStr && c.fecha <= sunStr && !CANCEL.includes(c.estado));
   const weekActive = weekCitas.filter(c => !NOSHOW.includes(c.estado));
-  const weekNoShow = weekCitas.filter(c => NOSHOW.includes(c.estado));
   if (!weekCitas.length) { el.style.display = 'none'; return; }
 
-  const svcCount = {};
-  weekActive.forEach(c => { const s = (c.servicio || 'Sin servicio').trim(); svcCount[s] = (svcCount[s] || 0) + 1; });
-  const topSvc = Object.entries(svcCount).sort((a,b) => b[1]-a[1])[0];
-  const noShowRate = weekCitas.length > 0 ? Math.round(weekNoShow.length / weekCitas.length * 100) : 0;
+  // ── Últimos 30 días (insights más robustos) ──────────────────
+  const d30 = new Date(now); d30.setDate(d30.getDate() - 30);
+  const d30Str  = d30.toISOString().split('T')[0];
+  const todayStr = now.toISOString().split('T')[0];
+  const rec = citas.filter(c => c.fecha >= d30Str && c.fecha <= todayStr && !CANCEL.includes(c.estado));
 
+  // No-show por servicio: servicio con mayor tasa (mín. 2 no-shows, mín. 3 total)
+  const svcSt = {};
+  rec.forEach(c => {
+    const s = (c.servicio || 'Sin servicio').trim();
+    if (!svcSt[s]) svcSt[s] = { t: 0, n: 0 };
+    svcSt[s].t++;
+    if (NOSHOW.includes(c.estado)) svcSt[s].n++;
+  });
+  const worstSvc = Object.entries(svcSt)
+    .filter(([, v]) => v.n >= 2 && v.t >= 3)
+    .sort((a, b) => (b[1].n / b[1].t) - (a[1].n / a[1].t))[0];
+
+  // Tip pago: si hay no-shows Y mayoría de citas sin pago online
+  const recNoShow = rec.filter(c => NOSHOW.includes(c.estado));
+  const pctSinPago = rec.length > 0 ? Math.round(rec.filter(c => !ONLINE.includes(c.metodo_pago)).length / rec.length * 100) : 0;
+  const showPayTip = recNoShow.length >= 3 && pctSinPago >= 70 && !worstSvc;
+
+  // ── Estacionalidad Chile ─────────────────────────────────────
+  const mm = now.getMonth() + 1, dd = now.getDate();
+  let seasonal = null;
+  if      (mm === 11 && dd >= 20) seasonal = 'Cierre de año: ¿tienes tus últimas semanas con agenda llena?';
+  else if (mm === 12 && dd <= 15) seasonal = 'Diciembre se llena rápido. Bloquea el 24 y 31 con tiempo.';
+  else if (mm === 12 && dd >= 16) seasonal = '¡Últimos días del año! Cierra reservas antes del 24.';
+  else if (mm === 1  && dd <= 15) seasonal = 'Regreso post-fiestas: activa una promo y llena la agenda.';
+  else if (mm === 3  && dd >= 20) seasonal = 'Semana Santa se acerca. Bloquea los días que no atenderás.';
+  else if (mm === 9  && dd >= 10 && dd <= 20) seasonal = 'Fiestas Patrias cerca. ¿Tienes lista tu disponibilidad?';
+
+  // ── Servicio top esta semana ─────────────────────────────────
+  const svcW = {};
+  weekActive.forEach(c => { const s = (c.servicio || 'Sin servicio').trim(); svcW[s] = (svcW[s] || 0) + 1; });
+  const topSvc = Object.entries(svcW).sort((a, b) => b[1] - a[1])[0];
+
+  // ── Render ───────────────────────────────────────────────────
   let html = `<div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:linear-gradient(135deg,rgba(108,92,228,0.08),rgba(108,92,228,0.04));border-radius:8px;border:1px solid rgba(108,92,228,0.12)">
     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="var(--a)" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12M5.5 2v2M10.5 2v2"/></svg>
     <div><div style="font-size:12px;font-weight:700;color:var(--t1)">${weekActive.length} cita${weekActive.length!==1?'s':''}</div><div style="font-size:10px;color:var(--t3)">esta semana</div></div>
@@ -13799,11 +13845,38 @@ function _renderSidebarInsights() {
     </div>`;
   }
 
-  if (weekNoShow.length > 0 && noShowRate >= 20) {
+  // No-show por servicio (específico y accionable)
+  if (worstSvc) {
+    const [sNm, sD] = worstSvc;
+    const rate = Math.round(sD.n / sD.t * 100);
+    const nm   = sNm.length > 20 ? sNm.slice(0,18)+'…' : sNm;
     html += `<div style="padding:8px 10px;background:rgba(239,68,68,0.06);border-radius:8px;border:1px solid rgba(239,68,68,0.15)">
-      <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="var(--red)" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11v.5"/></svg>
-      <div style="font-size:11px;font-weight:700;color:var(--red)">${weekNoShow.length} inasistencia${weekNoShow.length!==1?'s':''} (${noShowRate}%)</div></div>
-      <div style="font-size:10px;color:var(--t3);line-height:1.4">Considera pedir señal de pago al reservar para reducirlas.</div>
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="var(--red)" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.5M8 11v.5"/></svg>
+        <div style="font-size:11px;font-weight:700;color:var(--red)">${nm} · ${rate}% no-show</div>
+      </div>
+      <div style="font-size:10px;color:var(--t3);line-height:1.4">Este servicio concentra las inasistencias. Pide señal de pago al reservar.</div>
+    </div>`;
+  }
+
+  // Tip pago en local
+  if (showPayTip) {
+    html += `<div style="padding:8px 10px;background:rgba(217,119,6,0.07);border-radius:8px;border:1px solid rgba(217,119,6,0.2)">
+      <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="var(--amber)" stroke-width="1.5" stroke-linecap="round"><rect x="1" y="4" width="14" height="9" rx="1.5"/><path d="M1 7h14M4 11h2"/></svg>
+        <div style="font-size:11px;font-weight:700;color:#92400e">Sin pago online (${pctSinPago}%)</div>
+      </div>
+      <div style="font-size:10px;color:var(--t3);line-height:1.4">Agrega un método de cobro online para reducir inasistencias. <a href="#" onclick="event.preventDefault();sv('config',document.getElementById('ntab-config'));setTimeout(()=>showCfg('pagos',document.getElementById('ctab-pagos')),150)" style="color:var(--a);font-weight:600;text-decoration:none">Configurar →</a></div>
+    </div>`;
+  }
+
+  // Tip estacional
+  if (seasonal) {
+    html += `<div style="padding:8px 10px;background:rgba(108,92,228,0.05);border-radius:8px;border:1px dashed rgba(108,92,228,0.25)">
+      <div style="display:flex;gap:7px;align-items:flex-start">
+        <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="var(--a)" stroke-width="1.5" stroke-linecap="round" style="flex-shrink:0;margin-top:1px"><rect x="2" y="2" width="12" height="12" rx="2"/><path d="M5 1v2M11 1v2M2 6h12"/></svg>
+        <div style="font-size:10px;color:var(--t2);line-height:1.4">${seasonal}</div>
+      </div>
     </div>`;
   }
 
