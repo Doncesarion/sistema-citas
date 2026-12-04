@@ -51,6 +51,7 @@
     { "source": "/api/klap-init",                 "destination": "/api/flow?tipo=klap_init" },
     { "source": "/pago-exitoso",                  "destination": "/pago-exitoso.html" },
     { "source": "/api/reset-password",             "destination": "/api/login" },
+    { "source": "/api/oauth-login",               "destination": "/api/login" },
     { "source": "/registro",                       "destination": "/registro.html" },
     { "source": "/login",                          "destination": "/login.html" },
     { "source": "/admin",                          "destination": "/admin.html" },

@@ -82,15 +82,162 @@ async function verifyPassword(password, stored) {
 
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 const TOKEN_RE  = /^[a-f0-9]{64}$/;
+const OAUTH_REDIRECT = 'https://app.attempo.cl/api/oauth-login';
+
+function _oauthOkPage(d) {
+  const j = JSON.stringify(d).replace(/</g,'\\u003c');
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Iniciando…</title><style>body{margin:0;background:#f5f3ff;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif}p{color:#6C5CE4;font-size:14px}</style></head><body><p>Iniciando sesión…</p><script>(function(){var d=${j};try{localStorage.setItem('attempo_session_token',d.session_token);localStorage.setItem('attempo_user',JSON.stringify({nombre:d.nombre,rol:d.rol,cliente_id:d.cliente_id,plan:d.plan||'demo',fecha_expiracion:d.fecha_expiracion||null,tipo_plan:d.tipo_plan||null,ts:Date.now()}));}catch(e){}window.location.replace('/admin');})()\n<\/script></body></html>`;
+}
+
+function _oauthErrPage(msg, to) {
+  const dest = (to==='/login'||to==='/registro') ? `${to}?oauth_error=${encodeURIComponent(msg)}` : to;
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"></head><body><script>window.location.replace(${JSON.stringify(dest)});<\/script></body></html>`;
+}
 
 export default async function handler(req, res) {
   const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
   const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
   const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
 
-  // — GET: validar token de recuperación de contraseña —
+  // — GET: OAuth flow (provider=google|microsoft) o validar token reset —
   if (req.method === 'GET') {
-    const { token } = req.query;
+    const { token, code, state, error: oauthError, provider } = req.query;
+
+    // ── OAuth: si llega con provider, code o state → flujo OAuth ──────────
+    if (provider || code || oauthError) {
+      const SESSION_SECRET = process.env.SESSION_SECRET;
+      const shJ = { ...sh, 'Content-Type': 'application/json' };
+
+      // Iniciar flujo → redirigir al proveedor
+      if (!code && !oauthError) {
+        const prov = provider || 'google';
+        const csrf = crypto.randomBytes(16).toString('hex');
+        const stateB = Buffer.from(JSON.stringify({ provider: prov, csrf })).toString('base64url');
+        res.setHeader('Set-Cookie', `oauth_st=${csrf}; HttpOnly; SameSite=Lax; Path=/api/oauth-login; Max-Age=600`);
+        if (prov === 'google') {
+          const id = process.env.GOOGLE_LOGIN_CLIENT_ID;
+          if (!id) return res.status(503).send('Google Sign-In no configurado.');
+          return res.redirect(302, 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
+            client_id: id, redirect_uri: OAUTH_REDIRECT, response_type: 'code',
+            scope: 'openid email profile', state: stateB, access_type: 'online',
+          }));
+        }
+        if (prov === 'microsoft') {
+          const id = process.env.MICROSOFT_CLIENT_ID;
+          if (!id) return res.status(503).send('Microsoft Sign-In no configurado.');
+          return res.redirect(302, 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize?' + new URLSearchParams({
+            client_id: id, redirect_uri: OAUTH_REDIRECT, response_type: 'code',
+            scope: 'openid email profile', state: stateB,
+          }));
+        }
+        return res.status(400).send('Proveedor no soportado');
+      }
+
+      // Error desde el proveedor
+      if (oauthError) {
+        res.setHeader('Content-Type', 'text/html');
+        return res.send(_oauthErrPage('acceso_cancelado', '/login'));
+      }
+
+      // Callback con code
+      let stateObj;
+      try { stateObj = JSON.parse(Buffer.from(state, 'base64url').toString()); }
+      catch { res.setHeader('Content-Type', 'text/html'); return res.send(_oauthErrPage('state_invalido', '/login')); }
+
+      const rawCookie = req.headers.cookie?.split(';').find(c => c.trim().startsWith('oauth_st='));
+      const cookieCsrf = rawCookie ? rawCookie.split('=')[1]?.trim() : '';
+      if (!cookieCsrf || cookieCsrf !== stateObj.csrf) {
+        res.setHeader('Content-Type', 'text/html');
+        return res.send(_oauthErrPage('csrf_invalido', '/login'));
+      }
+      res.setHeader('Set-Cookie', 'oauth_st=; HttpOnly; SameSite=Lax; Path=/api/oauth-login; Max-Age=0');
+
+      const prov = stateObj.provider;
+      let email, nombre;
+      try {
+        if (prov === 'google') {
+          const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ code, client_id: process.env.GOOGLE_LOGIN_CLIENT_ID,
+              client_secret: process.env.GOOGLE_LOGIN_CLIENT_SECRET, redirect_uri: OAUTH_REDIRECT, grant_type: 'authorization_code' })
+          });
+          const tokens = await tokenRes.json();
+          if (!tokenRes.ok || !tokens.access_token) throw new Error('google token error');
+          const info = await (await fetch('https://www.googleapis.com/oauth2/v2/userinfo', { headers: { Authorization: `Bearer ${tokens.access_token}` } })).json();
+          email = info.email; nombre = info.name;
+        }
+        if (prov === 'microsoft') {
+          const tokenRes = await fetch('https://login.microsoftonline.com/common/oauth2/v2.0/token', {
+            method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({ code, client_id: process.env.MICROSOFT_CLIENT_ID,
+              client_secret: process.env.MICROSOFT_CLIENT_SECRET, redirect_uri: OAUTH_REDIRECT,
+              grant_type: 'authorization_code', scope: 'openid email profile' })
+          });
+          const tokens = await tokenRes.json();
+          if (!tokenRes.ok || !tokens.access_token) throw new Error('microsoft token error');
+          const info = await (await fetch('https://graph.microsoft.com/v1.0/me', { headers: { Authorization: `Bearer ${tokens.access_token}` } })).json();
+          email = info.mail || info.userPrincipalName; nombre = info.displayName;
+        }
+      } catch(e) {
+        console.error('oauth error:', e.message);
+        res.setHeader('Content-Type', 'text/html');
+        return res.send(_oauthErrPage('error_proveedor', '/login'));
+      }
+
+      if (!email) { res.setHeader('Content-Type', 'text/html'); return res.send(_oauthErrPage('sin_email', '/login')); }
+      const emailNorm = email.trim().toLowerCase();
+
+      const rUser = await fetch(`${SUPABASE_URL}/rest/v1/usuarios?email=eq.${encodeURIComponent(emailNorm)}&select=id,email,nombre,rol,cliente_id&limit=1`, { headers: sh });
+      const users = await rUser.json();
+      let user = Array.isArray(users) && users.length ? users[0] : null;
+      let cliente_id = user?.cliente_id;
+
+      if (!user || !cliente_id) {
+        const primerNombre = (nombre || emailNorm.split('@')[0]).split(' ')[0];
+        const slugBase = (nombre || emailNorm.split('@')[0]).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+        const slug = `${slugBase || 'negocio'}-${Math.floor(1000 + Math.random() * 9000)}`;
+        const today = new Date().toISOString().split('T')[0];
+        const expDate = new Date(); expDate.setDate(expDate.getDate() + 14);
+        const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema`, {
+          method: 'POST', headers: { ...shJ, Prefer: 'return=representation' },
+          body: JSON.stringify({ nombre_negocio: `Consulta de ${primerNombre}`, email: emailNorm,
+            contacto_nombre: nombre || primerNombre, plan: 'demo', fecha_inicio: today,
+            fecha_expiracion: expDate.toISOString().split('T')[0], password_hash: '', activo: true, booking_slug: slug, rubro: null })
+        });
+        if (!rCli.ok) { res.setHeader('Content-Type','text/html'); return res.send(_oauthErrPage('error_crear_cuenta','/registro')); }
+        const cli = await rCli.json(); cliente_id = (Array.isArray(cli) ? cli[0] : cli)?.id;
+        if (!cliente_id) { res.setHeader('Content-Type','text/html'); return res.send(_oauthErrPage('error_crear_cuenta','/registro')); }
+        const rUsr = await fetch(`${SUPABASE_URL}/rest/v1/usuarios`, {
+          method: 'POST', headers: { ...shJ, Prefer: 'return=representation' },
+          body: JSON.stringify({ username: emailNorm, email: emailNorm, nombre: nombre || primerNombre, password: `oauth:${prov}`, rol: 'admin', cliente_id })
+        });
+        if (!rUsr.ok) {
+          await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}`, { method: 'DELETE', headers: sh });
+          res.setHeader('Content-Type','text/html'); return res.send(_oauthErrPage('error_crear_usuario','/registro'));
+        }
+        user = await rUsr.json(); user = Array.isArray(user) ? user[0] : user; user.rol = user?.rol || 'admin';
+      }
+
+      let plan = null, fecha_expiracion = null, tipo_plan = null;
+      try {
+        const [cli] = await (await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=plan,fecha_expiracion,tipo_plan&limit=1`, { headers: sh })).json();
+        plan = cli?.plan || null; fecha_expiracion = cli?.fecha_expiracion || null; tipo_plan = cli?.tipo_plan || null;
+      } catch(_) {}
+
+      if (plan === 'demo' && fecha_expiracion && fecha_expiracion < new Date().toISOString().split('T')[0]) {
+        res.setHeader('Content-Type','text/html'); return res.send(_oauthErrPage('trial_expirado','/trial-expirada'));
+      }
+
+      const expires = Date.now() + 24 * 60 * 60 * 1000;
+      const payload = `${cliente_id}:${user.rol || 'admin'}:${expires}`;
+      const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('hex');
+      const session_token = `${payload}.${sig}`;
+
+      res.setHeader('Content-Type','text/html');
+      return res.send(_oauthOkPage({ session_token, nombre: user.nombre || nombre, rol: user.rol || 'admin', cliente_id, plan, fecha_expiracion, tipo_plan }));
+    }
+
+    // — Validar token de recuperación de contraseña —
     if (!token || !TOKEN_RE.test(token)) return res.status(400).json({ error: 'Token inválido' });
     const r = await fetch(`${SUPABASE_URL}/rest/v1/password_resets?token=eq.${token}&used=eq.false&select=expires_at`, { headers: sh });
     const rows = await r.json();

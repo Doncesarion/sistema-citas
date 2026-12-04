@@ -333,13 +333,14 @@ export default async function handler(req, res) {
             body: JSON.stringify({ messaging_product: 'whatsapp', to: canal_user_id, type: 'text', text: { body: contenidoLimitado } })
           });
         } else if (canal === 'instagram') {
-          metaRes = await fetch(`https://graph.instagram.com/v21.0/me/messages`, {
+          // Instagram DM via Messenger Platform (Page token requerido)
+          metaRes = await fetch(`https://graph.facebook.com/v21.0/me/messages`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ recipient: { id: canal_user_id }, message: { text: contenidoLimitado } })
           });
         } else {
-          metaRes = await fetch(`https://graph.facebook.com/v20.0/me/messages`, {
+          metaRes = await fetch(`https://graph.facebook.com/v21.0/me/messages`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({ recipient: { id: canal_user_id }, message: { text: contenidoLimitado } })
@@ -347,7 +348,15 @@ export default async function handler(req, res) {
         }
         if (!metaRes.ok) {
           const errTxt = await metaRes.text();
-          return res.status(502).json({ error: 'Error enviando mensaje al canal', detalle: errTxt });
+          let errObj = {};
+          try { errObj = JSON.parse(errTxt); } catch(_) {}
+          const metaMsg = errObj?.error?.message || errTxt;
+          const metaCode = errObj?.error?.code;
+          // Código 10 = ventana 24h cerrada (Messenger/IG)
+          const userMsg = metaCode === 10 || (metaMsg || '').toLowerCase().includes('outside of allowed window')
+            ? 'Ventana de 24 h cerrada — el usuario debe escribirte primero para que puedas responderle.'
+            : `Error al enviar al canal: ${metaMsg}`;
+          return res.status(502).json({ error: userMsg, detalle: errTxt, metaCode });
         }
         incUso(process.env.SUPABASE_SERVICE_KEY, cliente_id, 'mensajes_wa_agente');
       } catch (e) {

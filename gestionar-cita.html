@@ -208,7 +208,13 @@ async function cargar() {
       : `/api/gestionar-cita?id=${encodeURIComponent(citaId)}&t=${encodeURIComponent(manageToken)}`;
     const r = await fetch(url);
     const data = await r.json();
-    if (!r.ok || !data.cita) { mostrarError(data.error || 'Cita no encontrada.'); return; }
+    if (!r.ok || !data.cita) {
+      const errMsg = data.error === 'Acceso no autorizado'
+        ? 'Este enlace ha caducado o no es válido. Contacta a tu centro de salud para obtener uno nuevo.'
+        : (data.error || 'Cita no encontrada.');
+      mostrarError(errMsg);
+      return;
+    }
     if (shortId) citaId = data.cita.id; // necesario para los POST (cancelar/reagendar/feedback)
     // Limpiar la URL: mostrar solo /gc/AT-XXXXXXXX sin el token (sea en path o en hash)
     if (shortId) history.replaceState(null, '', '/gc/' + shortId);

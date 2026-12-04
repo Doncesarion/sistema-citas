@@ -50,7 +50,7 @@ function generateEvalToken() {
 function generateManageToken(cita_id) {
   const secret = process.env.SESSION_SECRET;
   if (!secret) return '';
-  const expire = Math.floor(Date.now() / 1000) + 30 * 24 * 3600;
+  const expire = Math.floor(Date.now() / 1000) + 90 * 24 * 3600;
   const expB36 = expire.toString(36);
   const hmac   = crypto.createHmac('sha256', secret).update('gestionar:' + cita_id + ':' + expire).digest('base64url');
   return expB36 + '.' + hmac;
