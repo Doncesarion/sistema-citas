@@ -365,6 +365,25 @@ export default async function handler(req, res) {
     }
 
     const ahora = new Date().toISOString();
+
+    // Agregar mensaje del agente al historial de chat_sessions para que el bot tenga contexto al reactivarse
+    const appendAgentToHistory = (async () => {
+      try {
+        const rSess = await fetch(
+          `${SUPABASE_URL}/rest/v1/chat_sessions?cliente_id=eq.${cliente_id}&canal=eq.${encodeURIComponent(canal)}&canal_user_id=eq.${encodeURIComponent(canal_user_id)}&select=id,messages&limit=1`,
+          { headers: sh }
+        );
+        const [sess] = await rSess.json();
+        if (!sess) return;
+        const msgs = Array.isArray(sess.messages) ? sess.messages : [];
+        const msgAgente = { role: 'user', content: `[AGENTE HUMANO]: ${contenidoLimitado}` };
+        await fetch(`${SUPABASE_URL}/rest/v1/chat_sessions?id=eq.${sess.id}`, {
+          method: 'PATCH', headers: { ...shJ, Prefer: 'return=minimal' },
+          body: JSON.stringify({ messages: [...msgs, msgAgente] })
+        });
+      } catch (_) {}
+    })();
+
     await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/mensajes`, {
         method: 'POST', headers: { ...shJ, Prefer: 'return=minimal' },
@@ -373,7 +392,8 @@ export default async function handler(req, res) {
       fetch(`${SUPABASE_URL}/rest/v1/conversaciones?id=eq.${conversacion_id}`, {
         method: 'PATCH', headers: { ...shJ, Prefer: 'return=minimal' },
         body: JSON.stringify({ ultimo_mensaje: contenidoLimitado.slice(0, 120), ultimo_mensaje_at: ahora })
-      })
+      }),
+      appendAgentToHistory
     ]);
 
     return res.status(200).json({ ok: true, created_at: ahora });
