@@ -285,7 +285,7 @@
 <div style="display:flex;gap:0;border-bottom:1px solid #e5e7eb;background:#fff;padding:0 24px;flex-shrink:0">
   <button id="satab-clientes" onclick="saSwitchTab('clientes')" style="padding:12px 20px;font-size:13px;font-weight:600;color:#6C5CE4;border:none;background:none;cursor:pointer;border-bottom:2px solid #6C5CE4;margin-bottom:-1px;font-family:inherit">Clientes</button>
   <button id="satab-mensajes" onclick="saSwitchTab('mensajes')" style="padding:12px 20px;font-size:13px;font-weight:500;color:#6b7280;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:inherit;display:flex;align-items:center;gap:6px">Mensajes <span id="sa-msg-badge" style="display:none;background:#DC2626;color:#fff;font-size:10px;font-weight:700;min-width:17px;height:17px;border-radius:9px;line-height:17px;text-align:center;padding:0 4px"></span></button>
-  <button id="satab-leads" onclick="saSwitchTab('leads')" style="padding:12px 20px;font-size:13px;font-weight:500;color:#6b7280;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:inherit">Leads Web</button>
+  <button id="satab-leads" onclick="saSwitchTab('leads')" style="padding:12px 20px;font-size:13px;font-weight:500;color:#6b7280;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:inherit;display:flex;align-items:center;gap:6px">Leads Web <span id="sa-leads-badge" style="display:none;background:#7c3aed;color:#fff;font-size:10px;font-weight:700;min-width:17px;height:17px;border-radius:9px;line-height:17px;text-align:center;padding:0 4px"></span></button>
 </div>
 
 <div id="sa-panel-clientes">
@@ -1626,6 +1626,7 @@ async function cargarTiposPlanes() {
 let _saConvs = [];
 let _saClienteActual = null;
 let _saPollTimer = null;
+let _leadsPollTimer = null;
 
 function saSwitchTab(tab) {
   const isMsg   = tab === 'mensajes';
@@ -1640,7 +1641,7 @@ function saSwitchTab(tab) {
   document.getElementById('satab-mensajes').style.cssText = isMsg   ? A(';display:flex;align-items:center;gap:6px') : I(';display:flex;align-items:center;gap:6px');
   document.getElementById('satab-leads').style.cssText    = isLeads ? A() : I();
   if (isMsg)   { cargarSoporteList(); startSaConvPoll(); } else { stopSaConvPoll(); }
-  if (isLeads) { cargarWebLeads(); }
+  if (isLeads) { cargarWebLeads(); startLeadsPoll(); } else { stopLeadsPoll(); }
 }
 
 function getSaToken() {
@@ -1981,22 +1982,22 @@ function renderWebLeads(filter) {
   }).join('');
 }
 
-async function cargarWebLeads() {
+async function cargarWebLeads(silencioso = false) {
   const el = document.getElementById('leads-list');
   if (!el) return;
-  el.innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:14px">Cargando...</div>';
+  if (!silencioso) el.innerHTML = '<div style="text-align:center;padding:40px;color:#9ca3af;font-size:14px">Cargando...</div>';
   try {
     const r = await fetch('/api/usuarios-admin?action=web-leads', {
       headers: { 'x-sa-token': getSaToken() }
     });
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
-      el.innerHTML = `<div style="text-align:center;padding:40px;color:#dc2626;font-size:14px">Error al cargar: ${err.error || r.status}<br><small>${err.detail || ''}</small></div>`;
+      if (!silencioso) el.innerHTML = `<div style="text-align:center;padding:40px;color:#dc2626;font-size:14px">Error al cargar: ${err.error || r.status}<br><small>${err.detail || ''}</small></div>`;
       return;
     }
     const rows = await r.json();
     if (!Array.isArray(rows) || rows.length === 0) {
-      el.innerHTML = '<div style="text-align:center;padding:60px;color:#9ca3af;font-size:14px">No hay conversaciones aún.<br>Aparecerán aquí cuando alguien use el chat de attempo.cl</div>';
+      if (!silencioso) el.innerHTML = '<div style="text-align:center;padding:60px;color:#9ca3af;font-size:14px">No hay conversaciones aún.<br>Aparecerán aquí cuando alguien use el chat de attempo.cl</div>';
       return;
     }
     // Agrupar por group_id (si existe) o session_id
@@ -2007,7 +2008,7 @@ async function cargarWebLeads() {
       if (!sessions[key]) {
         sessions[key] = { mensajes: [], first_at: row.created_at, last_at: row.created_at, ip: row.ip,
           tipo: row.tipo || 'chat', pagina: row.pagina || null, group_id: row.group_id || null,
-          sub: {} }; // sub: { session_id: { tipo, pagina } }
+          sub: {} };
         sessionOrder.push(key);
       }
       const s = sessions[key];
@@ -2019,11 +2020,30 @@ async function cargarWebLeads() {
       if (row.created_at > s.last_at) s.last_at = row.created_at;
       if (row.created_at < s.first_at) s.first_at = row.created_at;
     });
+
+    // Badge: detectar nuevos leads comparando con última carga
+    const prevCount = window._wlLastCount || 0;
+    const newCount  = sessionOrder.length;
+    window._wlLastCount = newCount;
+    const badge = document.getElementById('sa-leads-badge');
+    const enLeadsTab = document.getElementById('sa-panel-leads')?.style.display !== 'none';
+    if (badge) {
+      const nuevos = newCount - prevCount;
+      if (nuevos > 0 && !enLeadsTab) {
+        const prevBadge = parseInt(badge.textContent || '0') || 0;
+        badge.textContent = prevBadge + nuevos;
+        badge.style.display = 'inline-block';
+      } else if (enLeadsTab) {
+        badge.style.display = 'none';
+        badge.textContent = '0';
+      }
+    }
+
     window._wlSessions = sessions;
     window._wlOrder = sessionOrder;
     renderWebLeads('all');
   } catch(e) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:#dc2626;font-size:14px">Error: ${e.message}</div>`;
+    if (!silencioso) el.innerHTML = `<div style="text-align:center;padding:40px;color:#dc2626;font-size:14px">Error: ${e.message}</div>`;
   }
 }
 
@@ -2138,6 +2158,12 @@ function startSaConvPoll() {
 }
 
 function stopSaConvPoll() { if (_saPollTimer) { clearInterval(_saPollTimer); _saPollTimer = null; } }
+
+function startLeadsPoll() {
+  stopLeadsPoll();
+  _leadsPollTimer = setInterval(() => cargarWebLeads(true), 30000);
+}
+function stopLeadsPoll() { if (_leadsPollTimer) { clearInterval(_leadsPollTimer); _leadsPollTimer = null; } }
 
 function escSA(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 
