@@ -147,18 +147,18 @@
 [data-theme=dark] #bulk-bar,[data-theme=dark] #mob-nav{background:#1C1A32!important;border-color:var(--b1)!important}
 [data-theme=dark] #drag-ghost{background:#1C1A32!important;color:var(--a)!important;border-color:var(--b2)!important}
 [data-theme=dark] .bbot-banner-btn{background:transparent!important;border-color:var(--amber)!important;color:var(--amber)!important}
+[data-theme=dark] .fp-hd{background:linear-gradient(135deg,rgba(139,124,248,0.18),rgba(139,124,248,0.06))!important}
 /* Dark mode: celdas mes (override inline background:#fff) */
 [data-theme=dark] [data-mesfecha]{background:#1a1830!important}
 [data-theme=dark] [data-mesfecha]:hover{background:#1f1c38!important}
-/* Dark mode: bloques semana/día — fondo blanco para máximo contraste */
-[data-theme=dark] .cal-body .ev{background:rgba(255,255,255,0.92)!important}
-[data-theme=dark] .cal-body .ev-p{color:#5048C8!important;border-color:rgba(108,92,228,0.7)!important}
-[data-theme=dark] .cal-body .ev-g{color:#15803D!important;border-color:rgba(22,163,74,0.7)!important}
-[data-theme=dark] .cal-body .ev-a{color:#B45309!important;border-color:rgba(217,119,6,0.7)!important}
-[data-theme=dark] .cal-body .ev-r{color:#B91C1C!important;border-color:rgba(220,38,38,0.7)!important}
-[data-theme=dark] .cal-body .ev-b{color:#1D4ED8!important;border-color:rgba(37,99,235,0.7)!important}
-[data-theme=dark] .cal-body .ev-t{color:#0F766E!important;border-color:rgba(13,148,136,0.7)!important}
-[data-theme=dark] .cal-body .ev .evn,[data-theme=dark] .cal-body .ev .evt,[data-theme=dark] .cal-body .ev .evs{color:inherit!important}
+/* Dark mode: bloques semana/día — colores sólidos con texto blanco */
+[data-theme=dark] .cal-body .ev-p{background:rgba(108,92,228,0.70)!important;color:#fff!important;border-color:#8B7CF8!important}
+[data-theme=dark] .cal-body .ev-g{background:rgba(22,163,74,0.68)!important;color:#fff!important;border-color:#4ade80!important}
+[data-theme=dark] .cal-body .ev-a{background:rgba(217,119,6,0.72)!important;color:#fff!important;border-color:#fbbf24!important}
+[data-theme=dark] .cal-body .ev-r{background:rgba(220,38,38,0.68)!important;color:#fff!important;border-color:#f87171!important}
+[data-theme=dark] .cal-body .ev-b{background:rgba(37,99,235,0.70)!important;color:#fff!important;border-color:#60a5fa!important}
+[data-theme=dark] .cal-body .ev-t{background:rgba(13,148,136,0.70)!important;color:#fff!important;border-color:#2dd4bf!important}
+[data-theme=dark] .cal-body .ev .evn,[data-theme=dark] .cal-body .ev .evt,[data-theme=dark] .cal-body .ev .evs{color:#fff!important;opacity:1!important}
 [data-theme=dark] .drop-preview{background:rgba(139,124,248,0.18)!important;border-color:rgba(139,124,248,0.6)!important}
 [data-theme=dark] input,[data-theme=dark] select,[data-theme=dark] textarea{color-scheme:dark}
 [data-theme=dark] .k-col{background:var(--surface)!important;border-color:var(--b1)!important}
@@ -11635,6 +11635,8 @@ function renderMesGrid() {
   const totalDays = lastDay.getDate();
   const rows = Math.ceil((startDow + totalDays) / 7);
 
+  const isDark = document.documentElement.dataset.theme === 'dark';
+  const mesCell = isDark ? '#1a1830' : '#fff';
   const dayHdrs = ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'];
   let html = `<div style="display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:auto repeat(${rows},1fr);gap:1px;background:var(--b1);border:1px solid var(--b1);border-radius:var(--rx);overflow:hidden;box-shadow:var(--sh1);height:fit-content">`;
   // Headers
@@ -11646,7 +11648,7 @@ function renderMesGrid() {
   const prevMonth = new Date(y, m, 0);
   const prevTotal = prevMonth.getDate();
   for (let i = startDow - 1; i >= 0; i--) {
-    html += `<div style="background:${isDark?'#1a1830':'#fff'};padding:8px;min-height:90px;opacity:.32"><div style="font-size:12px;color:var(--t3)">${prevTotal - i}</div></div>`;
+    html += `<div style="background:${mesCell};padding:8px;min-height:90px;opacity:.32"><div style="font-size:12px;color:var(--t3)">${prevTotal - i}</div></div>`;
   }
 
   // Current month days
@@ -11658,8 +11660,7 @@ function renderMesGrid() {
     const isToday = cellDate.toDateString() === today.toDateString();
     const fechaDStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
     const isPastDay = fechaDStr < todayMesStr;
-    const isDark = document.documentElement.dataset.theme === 'dark';
-    let cellStyle = `background:${isDark?'#1a1830':'#fff'};padding:8px;min-height:90px;cursor:pointer;transition:background .12s`;
+    let cellStyle = `background:${mesCell};padding:8px;min-height:90px;cursor:pointer;transition:background .12s`;
     if (isToday) cellStyle = 'background:rgba(108,92,228,0.04);padding:8px;min-height:90px;cursor:pointer;outline:1px solid rgba(108,92,228,0.2)';
     const addBtn = !isPastDay ? `<button onclick="event.stopPropagation();openModalWithTime('${fechaDStr}',null)" title="Nueva reserva" style="width:18px;height:18px;border-radius:50%;border:1px solid var(--a);color:var(--a);background:transparent;cursor:pointer;font-size:14px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0;opacity:.45;transition:opacity .12s" onmouseover="this.style.opacity='1'" onmouseout="this.style.opacity='.45'">+</button>` : '';
     let dayNumHtml = '';
@@ -11679,7 +11680,7 @@ function renderMesGrid() {
     if (events.length > MAX_EV) {
       evHtml += `<div onclick="event.stopPropagation();goToDay(${d},${m},${y})" style="font-size:10px;color:var(--a);font-weight:600;padding:2px 6px;cursor:pointer;margin-top:2px">+${events.length - MAX_EV} más →</div>`;
     }
-    html += `<div data-mesfecha="${fechaDStr}" style="${cellStyle}" onclick="goToDay(${d},${m},${y})" onmouseover="if(!this.style.outline)this.style.background='rgba(108,92,228,0.02)'" onmouseout="if(!this.style.outline&&!this.classList.contains('drag-over'))this.style.background=document.documentElement.dataset.theme==='dark'?'#1a1830':'#fff'">${dayNumHtml}${evHtml}</div>`;
+    html += `<div data-mesfecha="${fechaDStr}" style="${cellStyle}" onclick="goToDay(${d},${m},${y})" onmouseover="if(!this.style.outline)this.style.background='rgba(108,92,228,0.02)'" onmouseout="if(!this.style.outline&&!this.classList.contains('drag-over'))this.style.background='${mesCell}'">${dayNumHtml}${evHtml}</div>`;
   }
 
   // Next month padding to complete grid
