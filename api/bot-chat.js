@@ -236,6 +236,75 @@ export default async function handler(req, res) {
     }).catch(() => {});
   }
 
+  // ── Alertar prospecto calificado (modo ventas) ───────────────────────────
+  async function ejecutarAlertarProspecto(params, conversacion = []) {
+    const { nombre, negocio, interes, resumen } = params;
+    const nombreDisplay = nombre || canal_user_name || 'Prospecto';
+    const canalLabel = canal === 'whatsapp' ? 'WhatsApp' : canal === 'instagram' ? 'Instagram' : canal === 'messenger' ? 'Messenger' : canal;
+
+    // Pausar bot para que el equipo pueda revisar y retomar
+    if (sessionId) {
+      fetch(`${SUPABASE_URL}/rest/v1/chat_sessions?id=eq.${sessionId}`, {
+        method: 'PATCH',
+        headers: { ...shJson, Prefer: 'return=minimal' },
+        body: JSON.stringify({ pausa_bot: true, conversation_status: 'derivado' })
+      }).catch(() => {});
+    }
+
+    // Enviar email de alerta a César
+    const key = process.env.RESEND_API_KEY;
+    if (key) {
+      const msgs = conversacion.slice(-14);
+      const transcriptHtml = msgs.length ? `
+<div style="margin-top:20px">
+  <div style="font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#888;margin-bottom:8px">Conversación</div>
+  <div style="border:1px solid #e5e1ff;border-radius:10px;overflow:hidden;font-size:13px">
+    ${msgs.map(m => {
+      const esBot = m.role === 'assistant';
+      const texto = typeof m.content === 'string' ? m.content : (Array.isArray(m.content) ? m.content.filter(b => b.type === 'text').map(b => b.text).join(' ') : '');
+      if (!texto.trim() || texto.startsWith('[AGENTE')) return '';
+      return `<div style="padding:10px 14px;background:${esBot ? '#f5f3ff' : '#fff'};border-bottom:1px solid #ede9ff">
+        <span style="font-size:10px;font-weight:600;color:${esBot ? '#6C5CE4' : '#555'};display:block;margin-bottom:3px">${esBot ? 'Attia' : nombreDisplay}</span>
+        <span style="color:#2d2d2d;line-height:1.5">${String(texto).replace(/</g,'&lt;').replace(/>/g,'&gt;')}</span>
+      </div>`;
+    }).filter(Boolean).join('')}
+  </div>
+</div>` : '';
+
+      fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: 'Attia <contacto@attempo.cl>',
+          to: ['cesarsalinasmunoz@gmail.com'],
+          subject: `🟣 Prospecto calificado — ${nombreDisplay}${negocio ? ` (${negocio})` : ''} vía ${canalLabel}`,
+          html: `<div style="font-family:Inter,sans-serif;max-width:520px;margin:0 auto;color:#2d2d2d">
+<div style="background:linear-gradient(135deg,#6C5CE4,#8b5cf6);border-radius:10px 10px 0 0;padding:16px 20px">
+  <div style="color:#fff;font-size:16px;font-weight:700">🟣 Prospecto calificado en Attia</div>
+  <div style="color:rgba(255,255,255,0.85);font-size:12px;margin-top:2px">${new Date().toLocaleString('es-CL',{timeZone:'America/Santiago'})}</div>
+</div>
+<div style="border:1px solid #e5e1ff;border-top:none;border-radius:0 0 10px 10px;padding:18px 20px">
+  <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:4px">
+    <tr><td style="padding:5px 0;color:#888;width:80px">Canal</td><td><strong>${canalLabel}</strong></td></tr>
+    <tr><td style="padding:5px 0;color:#888">Nombre</td><td><strong>${nombreDisplay}</strong></td></tr>
+    ${negocio ? `<tr><td style="padding:5px 0;color:#888">Negocio</td><td>${String(negocio).replace(/</g,'&lt;')}</td></tr>` : ''}
+    ${interes ? `<tr><td style="padding:5px 0;color:#888;vertical-align:top">Interés</td><td style="color:#444">${String(interes).replace(/</g,'&lt;')}</td></tr>` : ''}
+  </table>
+  ${resumen ? `<div style="padding:10px 14px;background:#f5f3ff;border-left:3px solid #6C5CE4;border-radius:4px;font-size:12px;color:#555;margin-top:8px">${String(resumen).replace(/</g,'&lt;')}</div>` : ''}
+  ${transcriptHtml}
+  <div style="margin-top:20px;padding:12px 14px;background:#f5f3ff;border-radius:8px;border:1px solid #e5e1ff;font-size:12px;color:#4c1d95">
+    El bot está <strong>pausado</strong>. Revisa la conversación y responde tú directamente en ${canalLabel} cuando estés listo.
+  </div>
+</div>
+<p style="font-size:11px;color:#aaa;text-align:center;margin-top:12px">attempo — sistema de agendamiento inteligente</p>
+</div>`
+        })
+      }).catch(() => {});
+    }
+
+    return { ok: true };
+  }
+
   // ── Capturar lead + pausar bot + alertar al responsable ──────────────────
   async function ejecutarCapturarLead(params, emailDestino, conversacion = []) {
     const { nombre, telefono, email, interes, resumen } = params;
@@ -597,7 +666,8 @@ ETAPAS DE LA CONVERSACIÓN (sigue este orden):
 2. Calificar con curiosidad genuina: pregunta qué tipo de negocio tiene y si trabaja solo o con más personas. Una pregunta a la vez.
 3. Recomendar el plan correcto con un argumento concreto basado en lo que dijo. No listes todos los planes — recomienda uno.
 4. Cerrar: cuando muestre interés real, da el link directamente: "Puedes probarlo 14 días gratis aquí: https://app.attempo.cl/registro"
-5. Si lleva más de 6 mensajes sin cerrar o la conversación se estanca, usa capturar_lead para que el equipo lo contacte.
+5. Cuando el prospecto ha compartido contexto real de su negocio Y muestra interés genuino (pregunta precios, compara con otro sistema, pide más detalle del plan, dice "si" a probarlo), usa INMEDIATAMENTE alertar_prospecto para notificar al equipo. No esperes a que pida un humano — el equipo quiere saber antes de que la conversación siga avanzando.
+6. Si lleva más de 6 mensajes sin cerrar o la conversación se estanca, usa capturar_lead para que el equipo lo contacte.
 
 CUANDO ALGUIEN MENCIONA OTRO SISTEMA (Reservo, Medilink, Agenda Pro, u otro):
 Piensa qué está pidiendo realmente antes de responder:
@@ -620,6 +690,20 @@ OBJECIONES FRECUENTES:
 HOY ES: ${hoyVentas}${leadContexto}`;
 
     const ventasTools = [
+      {
+        name: 'alertar_prospecto',
+        description: 'Notifica al equipo de attempo que hay un prospecto calificado activo y pausa el bot para que un humano pueda revisar y retomar. Úsala en cuanto el prospecto muestre interés genuino: compartió datos de su negocio Y preguntó precios, comparó con otro sistema, pidió más detalle o dijo que quiere probarlo. No esperes a que pida un humano.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            nombre:   { type: 'string', description: 'Nombre del prospecto si lo conoces' },
+            negocio:  { type: 'string', description: 'Tipo de negocio o rubro que mencionó' },
+            interes:  { type: 'string', description: 'Qué despertó su interés — plan consultado, duda específica, sistema que usa ahora' },
+            resumen:  { type: 'string', description: 'Resumen de 2-3 líneas de la conversación para el equipo' }
+          },
+          required: ['resumen']
+        }
+      },
       {
         name: 'capturar_lead',
         description: 'Registra a un prospecto que pidió contacto humano o cuyos datos hay que guardar para seguimiento. Pausa el bot y alerta al equipo. Úsala cuando alguien pide hablar con una persona, deja sus datos para ser contactado, o la conversación lleva mucho tiempo sin cerrar.',
@@ -683,7 +767,11 @@ HOY ES: ${hoyVentas}${leadContexto}`;
         const toolResults = [];
 
         for (const block of toolBlocks) {
-          if (block.name === 'capturar_lead') {
+          if (block.name === 'alertar_prospecto') {
+            const result = await ejecutarAlertarProspecto(block.input, [...historial, { role: 'user', content: mensaje }]);
+            if (result.ok) leadCapturadoVentas = true;
+            toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(result) });
+          } else if (block.name === 'capturar_lead') {
             const result = await ejecutarCapturarLead(block.input, 'cesarsalinasmunoz@gmail.com', [...historial, { role: 'user', content: mensaje }]);
             if (result.ok) leadCapturadoVentas = true;
             toolResults.push({ type: 'tool_result', tool_use_id: block.id, content: JSON.stringify(result) });
