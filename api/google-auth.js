@@ -119,15 +119,16 @@ export default async function handler(req, res) {
       if (!tokenRes.ok || !tokens.refresh_token) {
         return res.redirect(302, '/gc-callback?status=error');
       }
-      const patch = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=id`, {
+      const encryptedToken = encryptToken(tokens.refresh_token);
+      const patch = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}`, {
         method: 'PATCH',
-        headers: { ...sh, Prefer: 'return=representation' },
-        body: JSON.stringify({ google_refresh_token: encryptToken(tokens.refresh_token) })
+        headers: { ...sh, Prefer: 'return=minimal' },
+        body: JSON.stringify({ google_refresh_token: encryptedToken })
       });
 
-      let patchBody;
-      try { patchBody = await patch.json(); } catch(_) { patchBody = null; }
-      if (!patch.ok || !Array.isArray(patchBody) || patchBody.length === 0) {
+      if (!patch.ok) {
+        const errBody = await patch.text().catch(() => '');
+        console.error('google-auth PATCH error:', patch.status, errBody);
         return res.redirect(302, '/gc-callback?status=error');
       }
 
