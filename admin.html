@@ -17599,6 +17599,7 @@ async function cargarMensajesHilo(conv_id, silent = false) {
     if (data.conversacion) {
       _bConvActual = { ..._bConvActual, ...data.conversacion };
       actualizarEstadoUI(_bConvActual.estado || 'abierto');
+      actualizarBotUI(_bConvActual.pausa_bot || false);
       const photoEl = document.getElementById('bthread-photo');
       if (photoEl && _bConvActual.canal_user_photo) {
         photoEl.src = _bConvActual.canal_user_photo;
@@ -17856,6 +17857,13 @@ window.toggleBotBandeja = async function() {
   const nuevaPausa = !(_bConvActual.pausa_bot || false);
   actualizarBotUI(nuevaPausa);
   _bConvActual.pausa_bot = nuevaPausa;
+
+  if (nuevaPausa) {
+    toast('Bot pausado — ahora puedes escribir tú', 2500);
+    setTimeout(() => document.getElementById('binput')?.focus(), 50);
+  } else {
+    toast('Bot reactivado', 2000);
+  }
 
   try {
     await fetch(`/api/bandeja?id=${_bConvActual.id}&action=toggle-bot`, {
