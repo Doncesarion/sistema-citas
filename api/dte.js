@@ -379,9 +379,12 @@ export default async function handler(req, res) {
     // ── GET attempo_config — estado DTE de ATTEMPO SPA (superadmin) ──────────
     if (req.method === 'GET' && action === 'attempo_config') {
       if (!verifySaToken(req)) return res.status(401).json({ error: 'No autorizado' });
-      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=ilike.%2578442211%25&limit=1`, { headers: sh });
-      const [cfg] = await cfgR.json().catch(() => []);
-      if (!cfg) return res.status(200).json({ configurado: false });
+      // Buscar cualquier config — debug para ver qué hay
+      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?select=cliente_id,rut,razon_social,ambiente&limit=10`, { headers: sh });
+      const todos = await cfgR.json().catch(() => []);
+      console.log('dte_config registros:', JSON.stringify(todos));
+      const cfg = Array.isArray(todos) ? (todos.find(c => c.rut && c.rut.replace(/[.\-]/g,'').includes('78442211')) || todos[0]) : null;
+      if (!cfg) return res.status(200).json({ configurado: false, debug_todos: todos });
       const attempoCid = cfg.cliente_id;
       const [cafRows, certRows] = await Promise.all([
         fetch(`${SUPABASE_URL}/rest/v1/dte_cafs?cliente_id=eq.${attempoCid}&tipo_documento=eq.33&activo=eq.true&limit=1`, { headers: sh }).then(r => r.json()).catch(() => []),
@@ -435,9 +438,10 @@ export default async function handler(req, res) {
       const montoNum = Math.round(parseInt(monto));
       if (!montoNum || montoNum < 100) return res.status(400).json({ error: 'Monto inválido' });
 
-      // Cargar config DTE de ATTEMPO SPA (buscar por RUT parcial para tolerar formato)
-      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=ilike.%2578442211%25&limit=1`, { headers: sh });
-      const [cfg] = await cfgR.json().catch(() => []);
+      // Cargar config DTE de ATTEMPO SPA
+      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?select=*&limit=10`, { headers: sh });
+      const todos = await cfgR.json().catch(() => []);
+      const cfg = Array.isArray(todos) ? (todos.find(c => c.rut && c.rut.replace(/[.\-]/g,'').includes('78442211')) || null) : null;
       if (!cfg) return res.status(400).json({ error: 'No hay configuración DTE de ATTEMPO SPA. Configúrala en Facturación.' });
       if (!cfg.fecha_resolucion || cfg.numero_resolucion === null || cfg.numero_resolucion === undefined) {
         return res.status(400).json({ error: 'Falta resolución SII en configuración ATTEMPO SPA.' });
