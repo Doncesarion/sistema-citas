@@ -14901,6 +14901,15 @@ async function desconectarWhatsApp() {
   } catch(e) { toast('Error al desconectar'); }
 }
 
+function _waTick(estado) {
+  if (!estado) return ' <span style="opacity:.4;font-size:11px;margin-left:3px">✓</span>';
+  if (estado === 'enviada')   return ' <span style="opacity:.5;font-size:11px;margin-left:3px">✓</span>';
+  if (estado === 'entregada') return ' <span style="opacity:.5;font-size:11px;margin-left:3px">✓✓</span>';
+  if (estado === 'leida')     return ' <span style="color:#53bdeb;font-size:11px;margin-left:3px">✓✓</span>';
+  if (estado === 'error')     return ' <span style="color:#ef4444;font-size:11px;margin-left:3px">!</span>';
+  return '';
+}
+
 const _WA_ESTADO_INFO = {
   enviando:   { icon: '🕐', label: 'Enviando',    color: '#9ca3af' },
   enviada:    { icon: '✓',  label: 'Enviada',     color: '#9ca3af' },
@@ -17780,10 +17789,11 @@ function renderHilo(silent = false) {
         </div>
       </div>`;
     } else {
+      const waTick = (canal === 'whatsapp' && (m.rol === 'admin' || m.rol === 'bot')) ? _waTick(m.wa_estado) : '';
       html += `<div class="bmsg-wrap ${m.rol}">
         <div class="bmsg-rolabel">${rolLabel}</div>
         <div class="bmsg">${_fmtMsg(m.contenido, canal)}</div>
-        <div class="bmsg-meta">${hora}</div>
+        <div class="bmsg-meta">${hora}${waTick}</div>
       </div>`;
     }
     return html;

@@ -262,12 +262,17 @@ export default async function handler(req, res) {
         const map = { delivered: 'entregada', read: 'leida', failed: 'error' };
         const nuevo = map[st.status];
         if (nuevo) {
-          const patch = nuevo === 'error'
+          const patchConf = nuevo === 'error'
             ? { estado: 'error', error: String(st.errors?.[0]?.title || st.errors?.[0]?.message || 'failed').slice(0, 300) }
             : { estado: nuevo };
-          await fetch(`${SUPABASE_URL}/rest/v1/wa_confirmaciones?wamid=eq.${encodeURIComponent(st.id)}&estado=in.(enviando,enviada,entregada)`, {
-            method: 'PATCH', headers: SH, body: JSON.stringify(patch)
-          }).catch(() => {});
+          await Promise.all([
+            fetch(`${SUPABASE_URL}/rest/v1/wa_confirmaciones?wamid=eq.${encodeURIComponent(st.id)}&estado=in.(enviando,enviada,entregada)`, {
+              method: 'PATCH', headers: SH, body: JSON.stringify(patchConf)
+            }).catch(() => {}),
+            fetch(`${SUPABASE_URL}/rest/v1/mensajes?wamid=eq.${encodeURIComponent(st.id)}`, {
+              method: 'PATCH', headers: SH, body: JSON.stringify({ wa_estado: nuevo })
+            }).catch(() => {})
+          ]);
         }
       }
       return res.status(200).end();

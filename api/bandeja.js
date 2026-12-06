@@ -302,6 +302,7 @@ export default async function handler(req, res) {
     else if (canal === 'instagram') { accessToken = meta.ig_token; }
     else if (canal === 'messenger') { accessToken = meta.fb_token; }
 
+    let wamidEnviado = null;
     if (canal === 'attia') {
       // Enviar por email si canal_user_id es un correo
       if (canal_user_id && canal_user_id.includes('@')) {
@@ -353,11 +354,13 @@ export default async function handler(req, res) {
           try { errObj = JSON.parse(errTxt); } catch(_) {}
           const metaMsg = errObj?.error?.message || errTxt;
           const metaCode = errObj?.error?.code;
-          // Código 10 = ventana 24h cerrada (Messenger/IG)
           const userMsg = metaCode === 10 || (metaMsg || '').toLowerCase().includes('outside of allowed window')
             ? 'Ventana de 24 h cerrada — el usuario debe escribirte primero para que puedas responderle.'
             : `Error al enviar al canal: ${metaMsg}`;
           return res.status(502).json({ error: userMsg, detalle: errTxt, metaCode });
+        }
+        if (canal === 'whatsapp') {
+          try { const d = await metaRes.json(); wamidEnviado = d?.messages?.[0]?.id || null; } catch(_) {}
         }
         incUso(process.env.SUPABASE_SERVICE_KEY, cliente_id, 'mensajes_wa_agente');
       } catch (e) {
@@ -385,10 +388,13 @@ export default async function handler(req, res) {
       } catch (_) {}
     })();
 
+    const msgPayload = { conversacion_id, cliente_id, rol: 'admin', contenido: contenidoLimitado, visto: true };
+    if (wamidEnviado) { msgPayload.wamid = wamidEnviado; msgPayload.wa_estado = 'enviada'; }
+
     await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/mensajes`, {
         method: 'POST', headers: { ...shJ, Prefer: 'return=minimal' },
-        body: JSON.stringify({ conversacion_id, cliente_id, rol: 'admin', contenido: contenidoLimitado, visto: true })
+        body: JSON.stringify(msgPayload)
       }),
       fetch(`${SUPABASE_URL}/rest/v1/conversaciones?id=eq.${conversacion_id}`, {
         method: 'PATCH', headers: { ...shJ, Prefer: 'return=minimal' },
