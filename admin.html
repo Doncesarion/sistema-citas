@@ -994,6 +994,27 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
 .bmsg-wrap.admin .bmsg{background:#374151;color:#fff;border-radius:14px 0 14px 14px}
 .bmsg-meta{font-size:10.5px;color:rgba(0,0,0,.38);margin-top:3px;padding:0 3px}
 .bmsg-wrap.bot .bmsg-meta,.bmsg-wrap.admin .bmsg-meta{text-align:right;color:rgba(255,255,255,.55)}
+/* ─ Estado de entrega WhatsApp (ticks) ─ */
+.bwa-tick{display:inline-flex;vertical-align:-2px;margin-left:3px}
+.bwa-tick svg{width:16px;height:11px}
+.bwa-tick.enviado,.bwa-tick.entregado{color:#8696a0}
+.bwa-tick.leido{color:#34b7f1}
+.bwa-tick.fallido{color:#e5484d;font-weight:700;font-size:11px}
+.bwa-tick.pendiente{color:#8696a0;opacity:.8}
+.bwa-err{max-width:320px;font-size:11px;line-height:1.35;color:#c0392b;background:#fdecea;border:1px solid #f5c6c1;border-radius:8px;padding:5px 8px;margin-top:3px;text-align:left}
+.bwa-ventana{display:none;align-items:center;gap:10px;font-size:12px;line-height:1.4;padding:8px 11px;border-radius:9px;margin-bottom:8px;background:#fff7e6;border:1px solid #f5d79e;color:#7a5200}
+.bwa-ventana.open{display:flex}
+.bwa-ventana.ok{background:#eefaf1;border-color:#bfe6c9;color:#1e6b34}
+.bwa-ventana span{flex:1}
+.bwa-ventana button{flex-shrink:0;font-size:12px;font-weight:600;padding:5px 11px;border-radius:7px;border:1px solid currentColor;background:transparent;color:inherit;cursor:pointer}
+[data-theme=dark] .bwa-ventana{background:rgba(245,166,35,.12);border-color:rgba(245,166,35,.35);color:#f5c26b}
+[data-theme=dark] .bwa-ventana.ok{background:rgba(52,199,89,.1);border-color:rgba(52,199,89,.3);color:#7fd99a}
+[data-theme=dark] .bwa-err{background:rgba(229,72,77,.12);border-color:rgba(229,72,77,.35);color:#ff8a8a}
+.bwa-tpl{border:1px solid var(--b1);border-radius:10px;padding:10px 12px;cursor:pointer;margin-bottom:8px;transition:background .12s}
+.bwa-tpl:hover,.bwa-tpl.sel{background:var(--adim)}
+.bwa-tpl.sel{border-color:var(--a,#6c5ce4)}
+.bwa-tpl.off{opacity:.5;cursor:not-allowed}
+.bwa-tpl-prev{white-space:pre-wrap;font-size:13px;line-height:1.45;background:#e7ffdb;color:#111;border-radius:10px;padding:10px 12px}
 .bmsg-rolabel{font-size:10px;font-weight:600;letter-spacing:.04em;margin-bottom:2px;padding:0 3px;color:var(--t3);opacity:1}
 .bmsg-wrap.bot .bmsg-rolabel,.bmsg-wrap.admin .bmsg-rolabel{text-align:right}
 .bday-sep{align-self:center;background:rgba(0,0,0,.1);color:#555;font-size:11px;font-weight:500;padding:3px 14px;border-radius:12px;margin:10px 0;flex-shrink:0}
@@ -3524,6 +3545,10 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
             <span>El bot está activo y responde automáticamente. Para escribir tú, páusalo primero.</span>
             <button class="bbot-banner-btn" onclick="toggleBotBandeja()">Pausar bot</button>
           </div>
+          <div class="bwa-ventana" id="bwa-ventana">
+            <span id="bwa-ventana-txt"></span>
+            <button onclick="abrirPlantillasWa()">Enviar plantilla</button>
+          </div>
           <div class="binput-row">
             <textarea class="binput-area" id="binput" placeholder="Escribe un mensaje..." rows="1"
               onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();enviarRespuestaBandeja()}"
@@ -5562,6 +5587,22 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
         <button class="btn-g" onclick="closeEditProf()">Cancelar</button>
         <button class="btn-a" id="btn-save-prof" onclick="saveEditProf()">Guardar cambios</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ PLANTILLAS WHATSAPP (fuera de la ventana de 24 h) ═══ -->
+<div class="overlay" id="wa-tpl-ov" style="z-index:650" onclick="if(event.target===this)cerrarPlantillasWa()">
+  <div class="modal" style="width:520px;max-height:90vh">
+    <div class="modal-head"><span class="modal-title">Enviar plantilla de WhatsApp</span><button class="mclose" onclick="cerrarPlantillasWa()">×</button></div>
+    <div class="mbody" style="gap:10px;overflow-y:auto">
+      <div style="font-size:12px;color:var(--t3);line-height:1.45">WhatsApp solo deja escribir texto libre durante 24 h después del último mensaje del contacto. Fuera de ese plazo (o si nunca te ha escrito) hay que usar una plantilla aprobada por Meta. Cuando responda, vuelves a escribir normal.</div>
+      <div id="wa-tpl-list"></div>
+      <div id="wa-tpl-form" style="display:none;flex-direction:column;gap:8px"></div>
+    </div>
+    <div class="mfoot">
+      <button class="btn-g" onclick="cerrarPlantillasWa()">Cancelar</button>
+      <button class="btn-a" id="wa-tpl-send" onclick="enviarPlantillaWa()" disabled>Enviar plantilla</button>
     </div>
   </div>
 </div>
@@ -17610,7 +17651,9 @@ async function cargarMensajesHilo(conv_id, silent = false) {
     }
     const data = await r.json();
     _bMsgs = data.mensajes || [];
+    _bWaVentana = data.wa_ventana || null;
     renderHilo(silent);
+    actualizarVentanaWaUI();
     if (data.conversacion) {
       _bConvActual = { ..._bConvActual, ...data.conversacion };
       actualizarEstadoUI(_bConvActual.estado || 'abierto');
@@ -17662,6 +17705,139 @@ function _fmtMsg(text, canal) {
   return s;
 }
 
+// ── Estado de entrega WhatsApp (ticks) ────────────────────────────────────────
+let _bWaVentana = null;   // { abierta, ultimo_entrante_at, cierra_at } de la conversación actual
+const _WA_TICK1 = '<svg viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 5.8l2.6 2.6 5.4-6"/></svg>';
+const _WA_TICK2 = '<svg viewBox="0 0 16 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5.8l2.6 2.6 5.4-6"/><path d="M6.3 8l.4.4 5.4-6"/></svg>';
+function _waTickHtml(m) {
+  if (m.rol !== 'admin') return '';
+  const t = { enviado: ['Enviado', _WA_TICK1], entregado: ['Entregado', _WA_TICK2], leido: ['Leído', _WA_TICK2], fallido: ['No entregado', '!'] }[m.wa_estado];
+  if (t) {
+    const cuando = m.wa_estado_at ? ' · ' + new Date(m.wa_estado_at).toLocaleString('es-CL', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
+    return `<span class="bwa-tick ${m.wa_estado}" title="${t[0]}${cuando}">${t[1]}</span>`;
+  }
+  if (m._enviando) return '<span class="bwa-tick pendiente" title="Enviando…">🕓</span>';
+  return ''; // mensajes antiguos (antes de guardar el estado) o del bot: sin información
+}
+
+function actualizarVentanaWaUI() {
+  const box = document.getElementById('bwa-ventana');
+  const txt = document.getElementById('bwa-ventana-txt');
+  if (!box || !txt) return;
+  const v = _bWaVentana;
+  if (_bConvActual?.canal !== 'whatsapp' || !v) { box.classList.remove('open'); return; }
+  box.classList.add('open');
+  const input = document.getElementById('binput');
+  if (v.abierta) {
+    const cierra = new Date(v.cierra_at);
+    const horas = Math.max(0, Math.floor((cierra - Date.now()) / 3600000));
+    box.classList.add('ok');
+    txt.textContent = horas >= 3
+      ? `Puedes escribir libremente hasta ${cierra.toLocaleString('es-CL', { weekday:'short', hour:'2-digit', minute:'2-digit' })}.`
+      : `Quedan menos de ${horas + 1} h para escribir libremente (hasta ${cierra.toLocaleTimeString('es-CL', { hour:'2-digit', minute:'2-digit' })}). Después necesitarás una plantilla.`;
+    box.querySelector('button').style.display = horas >= 3 ? 'none' : '';
+    if (input) input.placeholder = 'Escribe un mensaje...';
+  } else {
+    box.classList.remove('ok');
+    box.querySelector('button').style.display = '';
+    txt.textContent = v.ultimo_entrante_at
+      ? 'Pasaron más de 24 h desde su último mensaje. WhatsApp no entregará texto libre: envía una plantilla aprobada.'
+      : 'Este contacto no te ha escrito. Para iniciar la conversación por WhatsApp debes enviar una plantilla aprobada.';
+    if (input) input.placeholder = 'Fuera de las 24 h: usa "Enviar plantilla"';
+  }
+}
+
+// ── Plantillas WhatsApp ───────────────────────────────────────────────────────
+let _waTpls = null, _waTplSel = null;
+
+window.abrirPlantillasWa = async function() {
+  if (!_bConvActual) return;
+  _waTplSel = null;
+  document.getElementById('wa-tpl-send').disabled = true;
+  const form = document.getElementById('wa-tpl-form');
+  form.style.display = 'none'; form.innerHTML = '';
+  const list = document.getElementById('wa-tpl-list');
+  list.innerHTML = '<div style="font-size:13px;color:var(--t3);padding:10px 0">Cargando plantillas…</div>';
+  document.getElementById('wa-tpl-ov').classList.add('open');
+  try {
+    const r = await fetch('/api/bandeja?action=wa-plantillas', { headers: _bandejaH() });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || r.status);
+    _waTpls = d.plantillas || [];
+  } catch (e) {
+    list.innerHTML = `<div class="bwa-err" style="max-width:none">No se pudieron cargar las plantillas: ${escH(e.message)}</div>`;
+    return;
+  }
+  if (!_waTpls.length) {
+    list.innerHTML = `<div style="font-size:13px;color:var(--t2);line-height:1.5">No tienes plantillas aprobadas todavía. Créala en <a href="https://business.facebook.com/wa/manage/message-templates/" target="_blank" rel="noopener noreferrer">WhatsApp Manager → Plantillas</a>. Meta suele aprobarla en minutos.</div>`;
+    return;
+  }
+  const catTxt = { MARKETING: 'Marketing', UTILITY: 'Utilidad', AUTHENTICATION: 'Autenticación' };
+  list.innerHTML = _waTpls.map((t, i) => `
+    <div class="bwa-tpl${t.soportada ? '' : ' off'}" data-i="${i}" onclick="${t.soportada ? `elegirPlantillaWa(${i})` : ''}">
+      <div style="display:flex;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600;color:var(--t1)">
+        <span>${escH(t.nombre)}</span>
+        <span style="font-weight:500;color:var(--t3)">${escH(catTxt[t.categoria] || t.categoria || '')} · ${escH(t.idioma)}</span>
+      </div>
+      <div style="font-size:12px;color:var(--t2);margin-top:4px;white-space:pre-wrap;max-height:54px;overflow:hidden">${escH(t.cuerpo)}</div>
+      ${t.soportada ? '' : '<div style="font-size:11px;color:var(--t3);margin-top:4px">Usa imagen, variables con nombre o botones con enlace variable: aún no se puede enviar desde aquí.</div>'}
+    </div>`).join('');
+};
+
+window.elegirPlantillaWa = function(i) {
+  _waTplSel = _waTpls[i];
+  document.querySelectorAll('#wa-tpl-list .bwa-tpl').forEach(el => el.classList.toggle('sel', Number(el.dataset.i) === i));
+  const form = document.getElementById('wa-tpl-form');
+  const nombre = (_bConvActual?.canal_user_name || '').split(' ')[0];
+  let campos = '';
+  for (let n = 1; n <= _waTplSel.variables; n++) {
+    campos += `<div class="fg"><label class="fl">Variable {{${n}}}</label><input class="fi wa-tpl-var" data-n="${n}" oninput="previewPlantillaWa()" value="${n === 1 ? escH(nombre) : ''}"></div>`;
+  }
+  form.innerHTML = campos + '<div style="font-size:11px;color:var(--t3)">Vista previa</div><div class="bwa-tpl-prev" id="wa-tpl-prev"></div>';
+  form.style.display = 'flex';
+  previewPlantillaWa();
+};
+
+function _waTplVars() {
+  return [...document.querySelectorAll('#wa-tpl-form .wa-tpl-var')].sort((a, b) => a.dataset.n - b.dataset.n).map(el => el.value.trim());
+}
+
+window.previewPlantillaWa = function() {
+  if (!_waTplSel) return;
+  const vars = _waTplVars();
+  const txt = _waTplSel.cuerpo.replace(/\{\{(\d+)\}\}/g, (_, n) => vars[n - 1] || `{{${n}}}`);
+  document.getElementById('wa-tpl-prev').textContent = txt;
+  document.getElementById('wa-tpl-send').disabled = vars.some(v => !v);
+};
+
+window.cerrarPlantillasWa = function() {
+  document.getElementById('wa-tpl-ov').classList.remove('open');
+};
+
+window.enviarPlantillaWa = async function() {
+  if (!_waTplSel || !_bConvActual) return;
+  const btn = document.getElementById('wa-tpl-send');
+  btn.disabled = true;
+  const plantilla = { nombre: _waTplSel.nombre, idioma: _waTplSel.idioma, cuerpo: _waTplSel.cuerpo, variables: _waTplVars() };
+  try {
+    const r = await fetch('/api/bandeja', {
+      method: 'POST',
+      headers: _bandejaH({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ conversacion_id: _bConvActual.id, plantilla })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { toast('No se envió: ' + (d.error || r.status), 5000); btn.disabled = false; return; }
+    cerrarPlantillasWa();
+    toast('Plantilla enviada', 2500);
+    _bMsgs.push({ rol: 'admin', contenido: d.contenido, created_at: d.created_at, wa_estado: d.wa_estado, wa_plantilla: plantilla.nombre });
+    renderHilo();
+    cargarMensajesHilo(_bConvActual.id, true);
+  } catch (e) {
+    toast('Error de red al enviar', 3000);
+    btn.disabled = false;
+  }
+};
+
 // ── Render hilo de mensajes ───────────────────────────────────────────────────
 function renderHilo(silent = false) {
   const cont = document.getElementById('bthread-msgs');
@@ -17700,9 +17876,10 @@ function renderHilo(silent = false) {
       </div>`;
     } else {
       html += `<div class="bmsg-wrap ${m.rol}">
-        <div class="bmsg-rolabel">${rolLabel}</div>
+        <div class="bmsg-rolabel">${rolLabel}${m.wa_plantilla ? ' · plantilla' : ''}</div>
         <div class="bmsg">${_fmtMsg(m.contenido, canal)}</div>
-        <div class="bmsg-meta">${hora}</div>
+        <div class="bmsg-meta">${hora}${canal === 'whatsapp' ? _waTickHtml(m) : ''}</div>
+        ${m.wa_estado === 'fallido' ? `<div class="bwa-err">No le llegó. ${escH(m.wa_error || '')}</div>` : ''}
       </div>`;
     }
     return html;
@@ -18406,7 +18583,8 @@ window.enviarRespuestaBandeja = async function() {
   input.style.height = '';
 
   // Optimistic render
-  _bMsgs.push({ rol: 'admin', contenido, created_at: new Date().toISOString() });
+  const optimista = { rol: 'admin', contenido, created_at: new Date().toISOString(), _enviando: true };
+  _bMsgs.push(optimista);
   renderHilo();
 
   try {
@@ -18417,10 +18595,23 @@ window.enviarRespuestaBandeja = async function() {
     });
     if (!r.ok) {
       const err = await r.json().catch(() => ({}));
-      toast('Error al enviar: ' + (err.error || r.status), 4000);
       _bMsgs.pop();
       input.value = contenido;
       renderHilo();
+      if (err.codigo === 'ventana_cerrada') {
+        // Fuera de las 24 h: WhatsApp no lo entregaría. Ofrecer plantilla.
+        _bWaVentana = err.wa_ventana || { abierta: false };
+        actualizarVentanaWaUI();
+        toast(err.error, 6000);
+        abrirPlantillasWa();
+      } else {
+        toast('Error al enviar: ' + (err.error || r.status), 5000);
+      }
+    } else {
+      const d = await r.json().catch(() => ({}));
+      optimista._enviando = false;
+      optimista.wa_estado = d.wa_estado || null;
+      renderHilo(true);
     }
   } catch (e) {
     toast('Error de red al enviar', 3000);
