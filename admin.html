@@ -4028,6 +4028,23 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
           </div>
         </div>
 
+        <!-- ═══════════════ Confirmaciones WhatsApp ═══════════════ -->
+        <div class="card" style="margin-bottom:20px;overflow:hidden;border-left:3px solid #25D366">
+          <div style="padding:14px 18px;border-bottom:1px solid var(--b1);display:flex;align-items:center;justify-content:space-between">
+            <div style="display:flex;align-items:center;gap:10px">
+              <div style="width:34px;height:34px;border-radius:9px;background:#25D366;display:flex;align-items:center;justify-content:center;flex-shrink:0"><svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.015.502 3.912 1.383 5.573L0 24l6.615-1.337A11.945 11.945 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818c-1.818 0-3.527-.483-5.004-1.329l-.358-.213-3.726.754.785-3.613-.234-.372A9.782 9.782 0 012.182 12C2.182 6.591 6.591 2.182 12 2.182S21.818 6.591 21.818 12 17.409 21.818 12 21.818z"/></svg></div>
+              <div>
+                <div style="font-size:14px;font-weight:600;color:var(--t1)">Confirmaciones WhatsApp</div>
+                <div style="font-size:11px;color:var(--t3);margin-top:1px">Estado de los mensajes enviados a tus clientes</div>
+              </div>
+            </div>
+            <button onclick="cargarWaEstados()" style="padding:5px 11px;border-radius:var(--r);border:1px solid var(--b1);background:var(--bg2);color:var(--t2);font-size:11px;font-weight:600;cursor:pointer">Actualizar</button>
+          </div>
+          <div style="padding:14px 18px">
+            <div id="wa-estados-lista" style="font-size:12px;color:var(--t3);text-align:center;padding:16px 0">Cargando…</div>
+          </div>
+        </div>
+
         <!-- ═══════════════ Messenger + Instagram ═══════════════ -->
         <div class="card" style="margin-bottom:20px;overflow:hidden;border-left:3px solid #1877F2">
           <!-- Header -->
@@ -14747,6 +14764,7 @@ async function cargarCanales() {
       if (el && wd.verify_token) el.textContent = wd.verify_token;
     }
   } catch(e) {}
+  cargarWaEstados();
 }
 
 function copiarCanal(elId, btn) {
@@ -14881,6 +14899,50 @@ async function desconectarWhatsApp() {
     toast('WhatsApp desconectado');
     cargarCanales();
   } catch(e) { toast('Error al desconectar'); }
+}
+
+const _WA_ESTADO_INFO = {
+  enviando:   { icon: '🕐', label: 'Enviando',    color: '#9ca3af' },
+  enviada:    { icon: '✓',  label: 'Enviada',     color: '#9ca3af' },
+  entregada:  { icon: '✓✓', label: 'Entregada',   color: '#9ca3af' },
+  leida:      { icon: '✓✓', label: 'Leída',       color: '#3b82f6' },
+  confirmada: { icon: '✅', label: 'Confirmada',  color: '#059669' },
+  reagendada: { icon: '🔄', label: 'Reagendada',  color: '#f59e0b' },
+  cancelada:  { icon: '❌', label: 'Cancelada',   color: '#ef4444' },
+  error:      { icon: '⚠️', label: 'Error',       color: '#ef4444' }
+};
+
+async function cargarWaEstados() {
+  const el = document.getElementById('wa-estados-lista');
+  if (!el) return;
+  el.innerHTML = '<span style="color:var(--t3)">Cargando…</span>';
+  try {
+    const tok = localStorage.getItem('attempo_session_token') || '';
+    const r = await fetch('/api/slots?action=wa_estados&limit=30', { headers: { 'x-session-token': tok } });
+    const data = await r.json();
+    const list = data.confirmaciones || [];
+    if (!list.length) { el.innerHTML = '<span style="color:var(--t3);font-size:12px">Sin confirmaciones enviadas aún.</span>'; return; }
+    const fmt = d => d ? new Date(d).toLocaleString('es-CL', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' }) : '—';
+    el.innerHTML = `<table style="width:100%;border-collapse:collapse;font-size:12px">
+      <thead><tr style="border-bottom:1px solid var(--b1)">
+        <th style="text-align:left;padding:5px 8px;color:var(--t3);font-weight:600">Teléfono</th>
+        <th style="text-align:left;padding:5px 8px;color:var(--t3);font-weight:600">Estado</th>
+        <th style="text-align:left;padding:5px 8px;color:var(--t3);font-weight:600">Enviado</th>
+        <th style="text-align:left;padding:5px 8px;color:var(--t3);font-weight:600">Respuesta</th>
+      </tr></thead>
+      <tbody>${list.map(c => {
+        const info = _WA_ESTADO_INFO[c.estado] || { icon: '•', label: c.estado, color: '#9ca3af' };
+        const tel = c.telefono?.replace(/^569/, '+56 9 ') || c.telefono || '—';
+        const errTip = c.error ? ` title="${c.error}"` : '';
+        return `<tr style="border-bottom:1px solid var(--b1)">
+          <td style="padding:7px 8px;color:var(--t2)">${tel}</td>
+          <td style="padding:7px 8px"><span style="color:${info.color};font-weight:600"${errTip}>${info.icon} ${info.label}</span></td>
+          <td style="padding:7px 8px;color:var(--t3)">${fmt(c.enviado_at || c.created_at)}</td>
+          <td style="padding:7px 8px;color:var(--t3)">${fmt(c.respondido_at)}</td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`;
+  } catch(e) { el.innerHTML = '<span style="color:var(--red);font-size:12px">Error al cargar.</span>'; }
 }
 
 async function conectarWhatsApp() {

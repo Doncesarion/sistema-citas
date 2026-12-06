@@ -1329,5 +1329,37 @@ export async function handleEvaluar(req, res) {
     }
   }
 
+  // GET ?action=wa_estados — estados de confirmaciones WhatsApp del cliente
+  if (req.method === 'GET' && qa === 'wa_estados') {
+    const s = verifySessionToken(req.headers['x-session-token']);
+    const saToken = req.headers['x-sa-token'];
+    let cid;
+    if (s) {
+      const overrideId = req.headers['x-override-cliente-id'];
+      cid = (s.rol === 'superadmin' && overrideId && /^[0-9a-f-]{36}$/i.test(overrideId)) ? overrideId : s.cliente_id;
+    } else if (saToken) {
+      const SA_SECRET = process.env.SA_SECRET;
+      if (SA_SECRET) {
+        const dot = saToken.lastIndexOf('.');
+        if (dot !== -1) {
+          const payload = saToken.slice(0, dot);
+          const sig     = saToken.slice(dot + 1);
+          const expected = require('crypto').createHmac('sha256', SA_SECRET).update(payload).digest('hex');
+          try {
+            const valid = require('crypto').timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expected, 'hex'));
+            if (valid && Date.now() <= parseInt(payload)) cid = req.query.cliente_id;
+          } catch {}
+        }
+      }
+    }
+    if (!cid || !/^[0-9a-f-]{36}$/i.test(cid)) return res.status(401).json({ error: 'No autorizado' });
+    const limite = Math.min(parseInt(req.query.limit) || 50, 200);
+    const rows = await fetch(
+      `${SUPABASE_URL}/rest/v1/wa_confirmaciones?cliente_id=eq.${cid}&order=created_at.desc&limit=${limite}&select=id,cita_id,telefono,estado,error,enviado_at,respondido_at,created_at`,
+      { headers: sh }
+    ).then(r => r.json()).catch(() => []);
+    return res.status(200).json({ ok: true, confirmaciones: Array.isArray(rows) ? rows : [] });
+  }
+
   return res.status(405).end();
 }
