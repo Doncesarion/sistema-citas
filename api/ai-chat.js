@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import cursosHandler from '../lib/cursos.js';
 
 function verifySessionToken(token) {
   if (!token) return null;
@@ -77,6 +78,9 @@ function incUso(supaUrl, supaKey, cliente_id, campo) {
 }
 
 export default async function handler(req, res) {
+  // Módulo Cursos (add-on): /api/cursos se reescribe aquí para no sumar funciones en Vercel.
+  if (req.query?.modulo === 'cursos') return cursosHandler(req, res);
+
   if (req.method !== 'POST') return res.status(405).end();
 
   const { messages, cliente_id, negocio_nombre, type, attia_conv_id: incomingConvId, email_paciente } = req.body || {};

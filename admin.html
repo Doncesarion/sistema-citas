@@ -1781,6 +1781,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
       <button class="ntab"    data-modo="crm" onclick="sv('bandeja',this)"     id="ntab-bandeja"   style="position:relative;display:none">Conversaciones <span id="bandeja-badge" style="display:none;position:absolute;top:4px;right:4px;background:#DC2626;color:#fff;font-size:9px;font-weight:700;min-width:15px;height:15px;border-radius:8px;line-height:15px;text-align:center;padding:0 3px"></span></button>
       <button class="ntab"    data-modo="crm" onclick="sv('reportes',this)"    id="ntab-reportes"  style="display:none">Reportes</button>
       <!-- Ambos modos -->
+      <button class="ntab"    data-modo="both" onclick="location.href='/cursos'" id="ntab-cursos" title="Crea y vende cursos online con IA">Cursos ✦</button>
       <button class="ntab"    data-modo="both" onclick="sv('config',this)"     id="ntab-config">Configuración</button>
     </div>
   </div>
@@ -1903,6 +1904,10 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
     <button onclick="setModo('crm',true);sv('reportes',document.getElementById('ntab-reportes'));toggleMobSidebar()" class="sb-mob-nav-btn" id="sb-mob-btn-reportes">
       <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M5 10V7M8 10V5M11 10V8"/></svg>
       Reportes
+    </button>
+    <button onclick="location.href='/cursos'" class="sb-mob-nav-btn" id="sb-mob-btn-cursos">
+      <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5.5L8 2l7 3.5L8 9 1 5.5z"/><path d="M4 7v3.5c0 1 1.8 2 4 2s4-1 4-2V7"/></svg>
+      Cursos
     </button>
   </div>
 </div>

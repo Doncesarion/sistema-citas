@@ -286,6 +286,7 @@
   <button id="satab-clientes" onclick="saSwitchTab('clientes')" style="padding:12px 20px;font-size:13px;font-weight:600;color:#6C5CE4;border:none;background:none;cursor:pointer;border-bottom:2px solid #6C5CE4;margin-bottom:-1px;font-family:inherit">Clientes</button>
   <button id="satab-mensajes" onclick="saSwitchTab('mensajes')" style="padding:12px 20px;font-size:13px;font-weight:500;color:#6b7280;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:inherit;display:flex;align-items:center;gap:6px">Mensajes <span id="sa-msg-badge" style="display:none;background:#DC2626;color:#fff;font-size:10px;font-weight:700;min-width:17px;height:17px;border-radius:9px;line-height:17px;text-align:center;padding:0 4px"></span></button>
   <button id="satab-leads" onclick="saSwitchTab('leads')" style="padding:12px 20px;font-size:13px;font-weight:500;color:#6b7280;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:inherit;display:flex;align-items:center;gap:6px">Leads Web <span id="sa-leads-badge" style="display:none;background:#7c3aed;color:#fff;font-size:10px;font-weight:700;min-width:17px;height:17px;border-radius:9px;line-height:17px;text-align:center;padding:0 4px"></span></button>
+  <button id="satab-cursos" onclick="saSwitchTab('cursos')" style="padding:12px 20px;font-size:13px;font-weight:500;color:#6b7280;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:inherit;display:flex;align-items:center;gap:6px">Cursos <span id="sa-cursos-badge" style="display:none;background:#f59e0b;color:#fff;font-size:10px;font-weight:700;min-width:17px;height:17px;border-radius:9px;line-height:17px;text-align:center;padding:0 4px"></span></button>
 </div>
 
 <div id="sa-panel-clientes">
@@ -477,6 +478,15 @@
 
 
 <!-- LEADS WEB -->
+<!-- PANEL CURSOS (add-on) -->
+<div id="sa-panel-cursos" style="display:none;padding:24px;overflow-y:auto;height:calc(100vh - 108px);background:#f9fafb">
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+    <div><h2 style="font-size:17px;font-weight:700;color:#111827;margin:0">Módulo Cursos</h2><p style="font-size:13px;color:#6b7280;margin:2px 0 0">Add-on de pago. Activa o desactiva por cliente. Las solicitudes pendientes aparecen primero.</p></div>
+    <input id="sa-cursos-q" placeholder="Buscar cliente…" oninput="pintarSaCursos()" style="padding:8px 12px;border:1px solid #e5e7eb;border-radius:8px;font-size:13px;font-family:inherit;min-width:220px">
+  </div>
+  <div id="sa-cursos-list" style="background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden"><p style="padding:16px;color:#6b7280;font-size:13px">Cargando…</p></div>
+</div>
+
 <div id="sa-panel-leads" style="display:none;padding:24px;overflow-y:auto;height:calc(100vh - 108px);background:#f9fafb">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
     <div>
@@ -1631,7 +1641,8 @@ let _leadsPollTimer = null;
 function saSwitchTab(tab) {
   const isMsg   = tab === 'mensajes';
   const isLeads = tab === 'leads';
-  const isCli   = !isMsg && !isLeads;
+  const isCur   = tab === 'cursos';
+  const isCli   = !isMsg && !isLeads && !isCur;
   const A = (extra='') => `padding:12px 20px;font-size:13px;font-weight:600;color:#6C5CE4;border:none;background:none;cursor:pointer;border-bottom:2px solid #6C5CE4;margin-bottom:-1px;font-family:inherit${extra}`;
   const I = (extra='') => `padding:12px 20px;font-size:13px;font-weight:500;color:#6b7280;border:none;background:none;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;font-family:inherit${extra}`;
   document.getElementById('sa-panel-clientes').style.display = isCli   ? '' : 'none';
@@ -1640,8 +1651,54 @@ function saSwitchTab(tab) {
   document.getElementById('satab-clientes').style.cssText = isCli   ? A() : I();
   document.getElementById('satab-mensajes').style.cssText = isMsg   ? A(';display:flex;align-items:center;gap:6px') : I(';display:flex;align-items:center;gap:6px');
   document.getElementById('satab-leads').style.cssText    = isLeads ? A() : I();
+  document.getElementById('sa-panel-cursos').style.display = isCur ? 'block' : 'none';
+  document.getElementById('satab-cursos').style.cssText    = isCur ? A(';display:flex;align-items:center;gap:6px') : I(';display:flex;align-items:center;gap:6px');
+  if (isCur) cargarSaCursos();
   if (isMsg)   { cargarSoporteList(); startSaConvPoll(); } else { stopSaConvPoll(); }
   if (isLeads) { cargarWebLeads(); startLeadsPoll(); } else { stopLeadsPoll(); }
+}
+
+// ── Módulo Cursos (add-on) ──
+let _saCursos = [];
+async function cargarSaCursos() {
+  try {
+    const r = await fetch('/api/cursos?accion=sa_listar', { headers: { 'x-sa-token': getSaToken() } });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Error');
+    _saCursos = d.clientes || [];
+    pintarSaCursos();
+  } catch (e) {
+    document.getElementById('sa-cursos-list').innerHTML = '<p style="padding:16px;color:#dc2626;font-size:13px">No se pudo cargar: ' + String(e.message).replace(/</g,'&lt;') + '. ¿Ejecutaste supabase/cursos.sql?</p>';
+  }
+}
+function pintarSaCursos() {
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const q = (document.getElementById('sa-cursos-q').value || '').toLowerCase();
+  const pend = _saCursos.filter(c => c.solicitado_at && !c.activo).length;
+  const badge = document.getElementById('sa-cursos-badge');
+  badge.style.display = pend ? '' : 'none'; badge.textContent = pend;
+  const rows = _saCursos
+    .filter(c => !q || (c.nombre || '').toLowerCase().includes(q) || (c.email || '').toLowerCase().includes(q));
+  rows.sort((a, b) => ((b.solicitado_at && !b.activo) ? 2 : b.activo ? 1 : 0) - ((a.solicitado_at && !a.activo) ? 2 : a.activo ? 1 : 0));
+  document.getElementById('sa-cursos-list').innerHTML = rows.length ? `<table style="width:100%;border-collapse:collapse;font-size:13px">
+    <thead><tr style="background:#f9fafb;color:#6b7280;text-align:left"><th style="padding:10px 14px">Cliente</th><th style="padding:10px 14px">Plan</th><th style="padding:10px 14px">Estado</th><th style="padding:10px 14px"></th></tr></thead><tbody>
+    ${rows.map(c => `<tr style="border-top:1px solid #f1f1f4">
+      <td style="padding:10px 14px"><b>${esc(c.nombre || '—')}</b><div style="color:#9ca3af">${esc(c.email || '')}</div></td>
+      <td style="padding:10px 14px;color:#6b7280">${esc(c.plan || '')}</td>
+      <td style="padding:10px 14px">${c.activo ? '<span style="color:#16a34a;font-weight:600">● Activo</span>' : c.solicitado_at ? '<span style="color:#d97706;font-weight:600">● Solicitado ' + new Date(c.solicitado_at).toLocaleDateString('es-CL') + '</span>' : '<span style="color:#9ca3af">Inactivo</span>'}</td>
+      <td style="padding:10px 14px;text-align:right"><button onclick="toggleSaCursos('${esc(c.id)}', ${!c.activo}, this)" style="padding:6px 12px;border-radius:8px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;${c.activo ? 'background:#fff;color:#dc2626;border:1px solid #fecaca' : 'background:#6C5CE4;color:#fff;border:0'}">${c.activo ? 'Desactivar' : 'Activar'}</button></td>
+    </tr>`).join('')}</tbody></table>` : '<p style="padding:16px;color:#6b7280;font-size:13px">Sin resultados</p>';
+}
+async function toggleSaCursos(cliente_id, activo, btn) {
+  if (!activo && !confirm('¿Desactivar Cursos para este cliente? Sus páginas de venta dejarán de funcionar (los alumnos mantienen su acceso).')) return;
+  btn.disabled = true;
+  try {
+    const r = await fetch('/api/cursos?accion=sa_toggle', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sa-token': getSaToken() }, body: JSON.stringify({ cliente_id, activo }) });
+    if (!r.ok) throw new Error((await r.json()).error || 'Error');
+    const c = _saCursos.find(x => x.id === cliente_id); if (c) c.activo = activo;
+    pintarSaCursos();
+    if (typeof toast === 'function') toast(activo ? 'Cursos activado (le enviamos un correo al cliente)' : 'Cursos desactivado');
+  } catch (e) { btn.disabled = false; alert(e.message); }
 }
 
 function getSaToken() {

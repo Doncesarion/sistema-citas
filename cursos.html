@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cursos — attempo</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="/logo_attempo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script>
+(function () {
+  if (!localStorage.getItem('attempo_user') || !localStorage.getItem('attempo_session_token')) location.replace('/login');
+})();
+</script>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--p:#6C5CE4;--pd:#4F3EE0;--pl:#EEEBFF;--bg:#F8F7FF;--ink:#16143A;--mut:#6b6889;--line:#E7E4F5;--ok:#16a34a;--warn:#b45309;--err:#dc2626}
+body{font-family:'Geist',Inter,Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+a{color:var(--p)}
+.top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:12px;padding:12px 20px}
+.top img{height:28px}.top .t{font-weight:700;font-size:16px}.top .sp{flex:1}
+.wrap{max-width:980px;margin:0 auto;padding:24px 16px 80px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:10px;padding:10px 16px;font:600 14px 'Geist',Inter,sans-serif;cursor:pointer;background:var(--p);color:#fff;text-decoration:none}
+.btn:hover{background:var(--pd)}.btn[disabled]{opacity:.55;cursor:wait}
+.btn.sec{background:#fff;color:var(--ink);border:1px solid var(--line)}.btn.sec:hover{background:var(--pl)}
+.btn.ghost{background:transparent;color:var(--mut);padding:6px 10px}.btn.ghost:hover{background:var(--pl);color:var(--ink)}
+.btn.danger{background:#fff;color:var(--err);border:1px solid #fecaca}
+.btn.sm{padding:6px 12px;font-size:13px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px}
+h1{font-size:22px;font-weight:800}h2{font-size:17px;font-weight:700;margin-bottom:12px}
+.mut{color:var(--mut)}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:18px}
+.cc{cursor:pointer;transition:box-shadow .15s}.cc:hover{box-shadow:0 6px 24px rgba(108,92,228,.14)}
+.cc .tt{font-weight:700;font-size:15px;margin-bottom:4px}
+.pill{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:#f1f0f7;color:var(--mut);text-transform:uppercase;letter-spacing:.3px}
+.pill.pub{background:#dcfce7;color:var(--ok)}
+.stats{display:flex;gap:16px;margin-top:12px;font-size:13px;color:var(--mut)}.stats b{color:var(--ink)}
+label{display:block;font-weight:600;font-size:13px;margin:14px 0 6px}
+input[type=text],input[type=number],input[type=email],input[type=url],textarea,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:14px 'Geist',Inter,sans-serif;color:var(--ink);background:#fff}
+textarea{resize:vertical;min-height:90px}
+input:focus,textarea:focus,select:focus{outline:2px solid var(--pl);border-color:var(--p)}
+.hint{font-size:12px;color:var(--mut);margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:640px){.two{grid-template-columns:1fr}}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:18px 0}
+.tab{padding:10px 14px;border:0;background:none;font:600 14px 'Geist',Inter,sans-serif;color:var(--mut);cursor:pointer;border-bottom:2px solid transparent}
+.tab.on{color:var(--p);border-bottom-color:var(--p)}
+.lec{border:1px solid var(--line);border-radius:12px;margin-bottom:10px;background:#fff}
+.lec-h{display:flex;align-items:center;gap:10px;padding:12px 14px;cursor:pointer}
+.lec-h .n{width:26px;height:26px;border-radius:50%;background:var(--pl);color:var(--p);font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.lec-h .tt{flex:1;font-weight:600}
+.lec-b{padding:0 14px 14px;display:none}.lec.open .lec-b{display:block}
+.lec-b textarea.cont{min-height:240px;font-size:13px}
+.empty{text-align:center;padding:48px 20px}
+.upsell{max-width:620px;margin:20px auto;text-align:center;padding:40px 28px}
+.upsell .ic{font-size:44px;margin-bottom:10px}
+.upsell ul{text-align:left;max-width:440px;margin:20px auto;list-style:none}
+.upsell li{padding:7px 0 7px 28px;position:relative}.upsell li::before{content:'✓';position:absolute;left:4px;color:var(--p);font-weight:800}
+.modal-bg{position:fixed;inset:0;background:rgba(22,20,58,.45);display:none;align-items:flex-start;justify-content:center;z-index:20;overflow:auto;padding:30px 12px}
+.modal-bg.on{display:flex}
+.modal{background:#fff;border-radius:18px;max-width:640px;width:100%;padding:24px}
+.ai-badge{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(90deg,#6C5CE4,#a855f7);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:3px 10px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.5);border-top-color:#fff;border-radius:50%;animation:sp 0.8s linear infinite}
+.sec .spin{border-color:#ddd;border-top-color:var(--p)}
+@keyframes sp{to{transform:rotate(360deg)}}
+.alert{border-radius:12px;padding:12px 14px;font-size:13px;margin-bottom:14px}
+.alert.warn{background:#fffbeb;color:var(--warn);border:1px solid #fde68a}
+.alert.info{background:var(--pl);color:var(--ink)}
+.link-box{display:flex;gap:8px}.link-box input{flex:1;background:#faf9ff}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:50;display:none}
+.prop-l{padding:8px 0;border-bottom:1px dashed var(--line)}
+</style>
+</head>
+<body>
+<div class="top">
+  <a href="/admin" class="btn ghost" title="Volver al panel">←</a>
+  <img src="/logo_attempo.png" alt="attempo">
+  <span class="t">Cursos</span>
+  <span class="sp"></span>
+  <span class="ai-badge">✦ con IA</span>
+</div>
+<div class="wrap" id="app"><p class="mut">Cargando…</p></div>
+
+<!-- Modal: crear curso con IA -->
+<div class="modal-bg" id="m-ia">
+  <div class="modal">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Crear curso con IA</h2><button class="btn ghost" onclick="cerrarModal()">✕</button></div>
+    <div id="ia-paso1">
+      <p class="mut" style="margin-top:6px">Cuéntale a la IA qué quieres enseñar. Te propondrá título, texto de venta, precio y temario. Después puedes editar todo.</p>
+      <label>¿De qué trata tu curso?</label>
+      <textarea id="ia-tema" placeholder="Ej: Alimentación antiinflamatoria para personas con dolor crónico, con recetas simples"></textarea>
+      <div class="two">
+        <div><label>¿Para quién es?</label><input type="text" id="ia-publico" placeholder="Ej: mis pacientes adultos"></div>
+        <div><label>Tu profesión</label><input type="text" id="ia-prof" placeholder="Ej: nutricionista"></div>
+      </div>
+      <div class="two">
+        <div><label>Nivel</label><select id="ia-nivel"><option>principiante</option><option>intermedio</option><option>avanzado</option></select></div>
+        <div><label>Número de lecciones</label><select id="ia-n"><option>4</option><option>5</option><option selected>6</option><option>8</option><option>10</option><option>12</option></select></div>
+      </div>
+      <label>Tono</label>
+      <select id="ia-tono"><option>cercano y motivador</option><option>profesional y claro</option><option>cálido y contenedor</option><option>práctico y directo</option></select>
+      <div class="row" style="margin-top:20px;justify-content:flex-end">
+        <button class="btn sec" onclick="crearEnBlanco()">Empezar en blanco</button>
+        <button class="btn" id="ia-go" onclick="generarEstructura()">✦ Generar propuesta</button>
+      </div>
+    </div>
+    <div id="ia-paso2" style="display:none"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/cursos-comun.js"></script>
+<script>
+const { esc, md, videoHtml, clp, api } = window.CursosUI;
+const $ = id => document.getElementById(id);
+const app = $('app');
+let ESTADO = null, CURSO = null, LECS = [], ALUMNOS = [], TAB = 'contenido', PROPUESTA = null;
+
+function toast(t) { const el = $('toast'); el.textContent = t; el.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => el.style.display = 'none', 2600); }
+function cargando(btn, on, txt) { if (!btn) return; if (on) { btn._t = btn.innerHTML; btn.disabled = true; btn.innerHTML = '<span class="spin"></span> ' + (txt || 'Procesando…'); } else { btn.disabled = false; btn.innerHTML = btn._t; } }
+function manejarError(e) {
+  if (e.status === 401) { localStorage.removeItem('attempo_session_token'); location.replace('/login?expired=1'); return; }
+  if (e.data && e.data.modulo_inactivo) { iniciar(); return; }
+  toast(e.message || 'Ocurrió un error');
+}
+function linkVenta(c) { return location.origin + '/curso/' + encodeURIComponent(ESTADO.booking_slug) + '/' + encodeURIComponent(c.slug); }
+
+async function iniciar() {
+  try { ESTADO = await api('estado', { auth: true }); } catch (e) { return manejarError(e); }
+  if (!ESTADO.activo) return vistaUpsell();
+  const m = location.hash.match(/^#curso=([\w-]+)/);
+  if (m) return abrirCurso(m[1]);
+  vistaLista();
+}
+
+// ── Upsell (módulo no activo) ──
+function vistaUpsell() {
+  app.innerHTML = `<div class="card upsell">
+    <div class="ic">🎓</div>
+    <h1>Vende cursos online a tus pacientes</h1>
+    <p class="mut" style="margin-top:8px">Convierte lo que ya explicas en consulta en un curso que se vende solo, 24/7. La IA te ayuda a armarlo en minutos.</p>
+    <ul>
+      <li>La IA te propone el temario, los textos de venta y el precio</li>
+      <li>Redacta el contenido de cada lección por ti (tú lo revisas)</li>
+      <li>Página de venta lista para compartir por WhatsApp e Instagram</li>
+      <li>Cobro con Mercado Pago directo a tu cuenta</li>
+      <li>Tus alumnos acceden desde el celular y marcan su avance</li>
+    </ul>
+    <p class="mut" style="font-size:13px;margin-bottom:18px">Cursos es un complemento con costo adicional a tu plan.</p>
+    ${ESTADO.solicitado_at
+      ? `<div class="alert info">✓ Recibimos tu solicitud. Te contactaremos para activarlo.</div>`
+      : `<button class="btn" id="b-sol" onclick="solicitar(this)">Quiero activar Cursos</button>`}
+  </div>`;
+}
+async function solicitar(btn) {
+  cargando(btn, true, 'Enviando…');
+  try { await api('solicitar', { auth: true, body: {} }); ESTADO.solicitado_at = new Date().toISOString(); vistaUpsell(); }
+  catch (e) { cargando(btn, false); manejarError(e); }
+}
+
+// ── Lista de cursos ──
+async function vistaLista() {
+  location.hash = '';
+  app.innerHTML = '<p class="mut">Cargando cursos…</p>';
+  let d; try { d = await api('listar', { auth: true }); } catch (e) { return manejarError(e); }
+  const tot = d.cursos.reduce((s, c) => s + c.ingresos, 0), alum = d.cursos.reduce((s, c) => s + c.alumnos, 0);
+  app.innerHTML = `
+    <div class="row" style="justify-content:space-between">
+      <div><h1>Mis cursos</h1><p class="mut">${d.cursos.length} curso(s) · ${alum} alumno(s) · ${clp(tot)} vendidos</p></div>
+      <button class="btn" onclick="abrirModal()">✦ Crear curso con IA</button>
+    </div>
+    ${!ESTADO.mp_conectado ? `<div class="alert warn" style="margin-top:16px">Para cobrar tus cursos conecta Mercado Pago en <a href="/configuracion">Configuración → Pagos</a>. Mientras tanto puedes crear cursos gratuitos o dar acceso manual.</div>` : ''}
+    ${!ESTADO.booking_slug ? `<div class="alert warn" style="margin-top:16px">Tu negocio aún no tiene link de reservas configurado; lo necesitas para el link de venta de tus cursos (Configuración → General).</div>` : ''}
+    ${d.cursos.length ? `<div class="grid">${d.cursos.map(c => `
+      <div class="card cc" onclick="abrirCurso('${c.id}')">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><span class="pill ${c.estado === 'publicado' ? 'pub' : ''}">${c.estado}</span><b>${c.precio ? clp(c.precio) : 'Gratis'}</b></div>
+        <div class="tt">${esc(c.titulo)}</div>
+        <div class="mut" style="font-size:13px">${esc(c.subtitulo || '')}</div>
+        <div class="stats"><span><b>${c.lecciones}</b> lecciones</span><span><b>${c.alumnos}</b> alumnos</span><span><b>${clp(c.ingresos)}</b></span></div>
+      </div>`).join('')}</div>`
+    : `<div class="card empty" style="margin-top:18px"><div style="font-size:40px">🎓</div><h2 style="margin-top:8px">Crea tu primer curso</h2><p class="mut">Describe el tema y la IA arma el curso contigo en un par de minutos.</p><button class="btn" style="margin-top:16px" onclick="abrirModal()">✦ Crear curso con IA</button></div>`}`;
+}
+
+// ── Modal IA ──
+function abrirModal() { $('ia-paso1').style.display = ''; $('ia-paso2').style.display = 'none'; $('m-ia').classList.add('on'); setTimeout(() => $('ia-tema').focus(), 50); }
+function cerrarModal() { $('m-ia').classList.remove('on'); }
+async function generarEstructura() {
+  const btn = $('ia-go');
+  const tema = $('ia-tema').value.trim();
+  if (tema.length < 4) return toast('Escribe de qué trata tu curso');
+  cargando(btn, true, 'La IA está armando tu curso…');
+  try {
+    const d = await api('ia_estructura', { auth: true, body: { tema, publico: $('ia-publico').value, profesion: $('ia-prof').value, nivel: $('ia-nivel').value, n_lecciones: $('ia-n').value, tono: $('ia-tono').value } });
+    PROPUESTA = d.propuesta; mostrarPropuesta();
+  } catch (e) { manejarError(e); }
+  cargando(btn, false);
+}
+function mostrarPropuesta() {
+  const p = PROPUESTA;
+  $('ia-paso1').style.display = 'none';
+  const el = $('ia-paso2'); el.style.display = '';
+  el.innerHTML = `
+    <p class="mut" style="margin:6px 0 4px">Esta es la propuesta. Ajusta lo que quieras ahora o después.</p>
+    <label>Título</label><input type="text" id="p-tit" value="${esc(p.titulo)}">
+    <label>Subtítulo</label><input type="text" id="p-sub" value="${esc(p.subtitulo)}">
+    <label>Precio sugerido (CLP)</label><input type="number" id="p-pre" value="${Number(p.precio_sugerido) || 0}" min="0" step="1000">
+    <label>Temario (${p.lecciones.length} lecciones)</label>
+    <div>${p.lecciones.map((l, i) => `<div class="prop-l"><b>${i + 1}. ${esc(l.titulo)}</b><div class="mut" style="font-size:13px">${esc(l.resumen)}</div></div>`).join('')}</div>
+    <div class="row" style="margin-top:20px;justify-content:flex-end">
+      <button class="btn sec" onclick="$('ia-paso1').style.display='';$('ia-paso2').style.display='none'">← Volver</button>
+      <button class="btn" id="p-ok" onclick="crearDesdePropuesta(this)">Crear curso</button>
+    </div>`;
+}
+async function crearDesdePropuesta(btn) {
+  const p = PROPUESTA;
+  cargando(btn, true, 'Creando…');
+  try {
+    const d = await api('guardar_curso', { auth: true, body: {
+      curso: { titulo: $('p-tit').value, subtitulo: $('p-sub').value, descripcion: p.descripcion, para_quien: p.para_quien, beneficios: p.beneficios, precio: $('p-pre').value, estado: 'borrador' },
+      lecciones: p.lecciones
+    } });
+    cerrarModal(); toast('Curso creado. Ahora genera el contenido de cada lección.');
+    abrirCurso(d.curso.id);
+  } catch (e) { cargando(btn, false); manejarError(e); }
+}
+async function crearEnBlanco() {
+  const t = $('ia-tema').value.trim() || 'Mi nuevo curso';
+  try { const d = await api('guardar_curso', { auth: true, body: { curso: { titulo: t.slice(0, 120), precio: 0 } } }); cerrarModal(); abrirCurso(d.curso.id); }
+  catch (e) { manejarError(e); }
+}
+
+// ── Editor de curso ──
+async function abrirCurso(id) {
+  location.hash = 'curso=' + id;
+  app.innerHTML = '<p class="mut">Cargando curso…</p>';
+  try { const d = await api('curso', { auth: true, query: { id } }); CURSO = d.curso; LECS = d.lecciones; ALUMNOS = d.alumnos; }
+  catch (e) { if (e.status === 404) return vistaLista(); return manejarError(e); }
+  pintarCurso();
+}
+function pintarCurso() {
+  const c = CURSO, pub = c.estado === 'publicado';
+  app.innerHTML = `
+    <button class="btn ghost" onclick="vistaLista()">← Mis cursos</button>
+    <div class="row" style="justify-content:space-between;margin-top:8px">
+      <div><h1>${esc(c.titulo)}</h1><span class="pill ${pub ? 'pub' : ''}">${c.estado}</span></div>
+      <div class="row">
+        ${pub ? `<a class="btn sec" href="${esc(linkVenta(c))}" target="_blank" rel="noopener">Ver página ↗</a>` : ''}
+        <button class="btn ${pub ? 'sec' : ''}" onclick="publicar(${!pub}, this)">${pub ? 'Pasar a borrador' : 'Publicar curso'}</button>
+      </div>
+    </div>
+    ${pub && ESTADO.booking_slug ? `<div class="card" style="margin-top:14px"><b>Link de venta</b><p class="mut" style="font-size:13px;margin-bottom:8px">Compártelo por WhatsApp, Instagram o en tu link de bio.</p>
+      <div class="link-box"><input type="text" readonly id="lv" value="${esc(linkVenta(c))}"><button class="btn sm" onclick="copiar('lv')">Copiar</button></div></div>` : ''}
+    ${c.precio > 0 && !ESTADO.mp_conectado ? `<div class="alert warn" style="margin-top:14px">Este curso tiene precio pero Mercado Pago no está conectado: nadie podrá comprarlo. Conéctalo en <a href="/configuracion">Configuración → Pagos</a>.</div>` : ''}
+    <div class="tabs">
+      <button class="tab ${TAB === 'contenido' ? 'on' : ''}" onclick="TAB='contenido';pintarCurso()">Lecciones (${LECS.length})</button>
+      <button class="tab ${TAB === 'venta' ? 'on' : ''}" onclick="TAB='venta';pintarCurso()">Página de venta</button>
+      <button class="tab ${TAB === 'alumnos' ? 'on' : ''}" onclick="TAB='alumnos';pintarCurso()">Alumnos (${ALUMNOS.length})</button>
+    </div>
+    <div id="tab"></div>`;
+  ({ contenido: tabLecciones, venta: tabVenta, alumnos: tabAlumnos })[TAB]();
+}
+function copiar(id) { const i = $(id); i.select(); navigator.clipboard?.writeText(i.value); toast('Link copiado'); }
+
+function tabVenta() {
+  const c = CURSO;
+  $('tab').innerHTML = `<div class="card">
+    <label>Título</label><input type="text" id="c-tit" value="${esc(c.titulo)}">
+    <label>Subtítulo (promesa principal)</label><input type="text" id="c-sub" value="${esc(c.subtitulo)}">
+    <div class="two">
+      <div><label>Precio (CLP)</label><input type="number" id="c-pre" min="0" step="1000" value="${c.precio}"><div class="hint">0 = curso gratuito (sirve para captar contactos).</div></div>
+      <div><label>Dirección del link</label><input type="text" id="c-slug" value="${esc(c.slug)}"><div class="hint">…/curso/${esc(ESTADO.booking_slug || 'tu-negocio')}/<b>${esc(c.slug)}</b></div></div>
+    </div>
+    <label>Descripción / texto de venta</label><textarea id="c-desc" style="min-height:160px">${esc(c.descripcion)}</textarea>
+    <label>¿Para quién es?</label><textarea id="c-para" style="min-height:70px">${esc(c.para_quien)}</textarea>
+    <label>Beneficios (uno por línea)</label><textarea id="c-ben">${esc((c.beneficios || []).join('\n'))}</textarea>
+    <div class="row" style="margin-top:18px;justify-content:space-between">
+      <button class="btn danger sm" onclick="eliminarCurso()">Eliminar curso</button>
+      <button class="btn" onclick="guardarVenta(this)">Guardar cambios</button>
+    </div></div>`;
+}
+async function guardarVenta(btn) {
+  cargando(btn, true, 'Guardando…');
+  try {
+    const d = await api('guardar_curso', { auth: true, body: { curso: { id: CURSO.id, titulo: $('c-tit').value, subtitulo: $('c-sub').value, precio: $('c-pre').value, slug: $('c-slug').value, descripcion: $('c-desc').value, para_quien: $('c-para').value, beneficios: $('c-ben').value.split('\n'), estado: CURSO.estado } } });
+    CURSO = d.curso; toast('Guardado'); pintarCurso();
+  } catch (e) { cargando(btn, false); manejarError(e); }
+}
+async function publicar(si, btn) {
+  if (si && !LECS.length) return toast('Agrega al menos una lección antes de publicar');
+  if (si && !ESTADO.booking_slug) return toast('Configura primero el link de tu negocio en Configuración → General');
+  cargando(btn, true);
+  try { const d = await api('guardar_curso', { auth: true, body: { curso: { ...CURSO, estado: si ? 'publicado' : 'borrador', slug: undefined } } }); CURSO = d.curso; toast(si ? '¡Curso publicado!' : 'Curso en borrador'); pintarCurso(); }
+  catch (e) { cargando(btn, false); manejarError(e); }
+}
+async function eliminarCurso() {
+  if (!confirm('¿Eliminar este curso? Si ya tiene alumnos, se archivará y ellos mantendrán su acceso.')) return;
+  try { const d = await api('eliminar_curso', { auth: true, body: { id: CURSO.id } }); toast(d.archivado ? 'Curso archivado' : 'Curso eliminado'); vistaLista(); }
+  catch (e) { manejarError(e); }
+}
+
+function tabLecciones() {
+  $('tab').innerHTML = `
+    <div class="alert info">✦ Abre una lección y usa <b>Escribir con IA</b> para que redacte el contenido. Revísalo siempre antes de publicar: tú eres el profesional.</div>
+    <div id="lecs">${LECS.map((l, i) => lecHtml(l, i)).join('')}</div>
+    <button class="btn sec" onclick="nuevaLeccion()">+ Agregar lección</button>`;
+}
+function lecHtml(l, i) {
+  return `<div class="lec" id="lec-${l.id}">
+    <div class="lec-h" onclick="this.parentNode.classList.toggle('open')">
+      <span class="n">${i + 1}</span><span class="tt">${esc(l.titulo)}</span>
+      ${l.es_preview ? '<span class="pill">muestra gratis</span>' : ''}
+      ${l.contenido ? '' : '<span class="pill" style="background:#fff7ed;color:#c2410c">sin contenido</span>'}
+      <button class="btn ghost sm" title="Subir" onclick="event.stopPropagation();mover(${i},-1)">↑</button>
+      <button class="btn ghost sm" title="Bajar" onclick="event.stopPropagation();mover(${i},1)">↓</button>
+    </div>
+    <div class="lec-b">
+      <label>Título</label><input type="text" data-f="titulo" value="${esc(l.titulo)}">
+      <label>Objetivo / resumen</label><input type="text" data-f="resumen" value="${esc(l.resumen)}">
+      <div class="two">
+        <div><label>Video (YouTube, Vimeo, Drive o Loom)</label><input type="url" data-f="video_url" placeholder="https://youtu.be/…" value="${esc(l.video_url)}"></div>
+        <div><label>Duración (min)</label><input type="number" data-f="duracion_min" min="0" value="${l.duracion_min || 0}"></div>
+      </div>
+      <div class="row" style="justify-content:space-between;margin-top:14px"><label style="margin:0">Contenido</label>
+        <div class="row"><input type="text" data-f="instr" placeholder="Indicación opcional para la IA (ej: incluye una receta)" style="width:280px;padding:6px 10px;font-size:13px">
+        <button class="btn sm" onclick="iaLeccion('${l.id}', this)">✦ Escribir con IA</button></div></div>
+      <textarea class="cont" data-f="contenido" placeholder="Escribe aquí o deja que la IA lo redacte. Usa ## para subtítulos, - para listas y **negrita**." style="margin-top:6px">${esc(l.contenido)}</textarea>
+      <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" data-f="es_preview" ${l.es_preview ? 'checked' : ''}> Mostrar gratis en la página de venta (lección de muestra)</label>
+      <div class="row" style="justify-content:space-between;margin-top:12px">
+        <button class="btn danger sm" onclick="eliminarLeccion('${l.id}')">Eliminar</button>
+        <button class="btn sm" onclick="guardarLeccion('${l.id}', this)">Guardar lección</button>
+      </div>
+    </div></div>`;
+}
+function leerLec(id) {
+  const box = $('lec-' + id), o = { id, curso_id: CURSO.id };
+  box.querySelectorAll('[data-f]').forEach(el => { o[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; });
+  return o;
+}
+async function guardarLeccion(id, btn) {
+  cargando(btn, true, 'Guardando…');
+  try {
+    const d = await api('guardar_leccion', { auth: true, body: { leccion: leerLec(id) } });
+    const i = LECS.findIndex(x => x.id === id); LECS[i] = d.leccion;
+    const tmp = document.createElement('div'); tmp.innerHTML = lecHtml(d.leccion, i); $('lec-' + id).replaceWith(tmp.firstElementChild);
+    toast('Lección guardada');
+  } catch (e) { cargando(btn, false); manejarError(e); }
+}
+async function iaLeccion(id, btn) {
+  const l = leerLec(id), ta = $('lec-' + id).querySelector('[data-f=contenido]');
+  if (ta.value.trim() && !confirm('Esto reemplazará el contenido actual de la lección. ¿Continuar?')) return;
+  cargando(btn, true, 'Escribiendo…');
+  try {
+    const d = await api('ia_leccion', { auth: true, body: { curso_id: CURSO.id, titulo: l.titulo, resumen: l.resumen, instruccion: l.instr } });
+    ta.value = d.contenido; toast('Listo. Revisa el texto y presiona Guardar lección.');
+  } catch (e) { manejarError(e); }
+  cargando(btn, false);
+}
+async function nuevaLeccion() {
+  try { const d = await api('guardar_leccion', { auth: true, body: { leccion: { curso_id: CURSO.id, titulo: 'Nueva lección' } } }); LECS.push(d.leccion); tabLecciones(); $('lec-' + d.leccion.id).classList.add('open'); }
+  catch (e) { manejarError(e); }
+}
+async function eliminarLeccion(id) {
+  if (!confirm('¿Eliminar esta lección?')) return;
+  try { await api('eliminar_leccion', { auth: true, body: { id } }); LECS = LECS.filter(l => l.id !== id); tabLecciones(); }
+  catch (e) { manejarError(e); }
+}
+async function mover(i, d) {
+  const j = i + d; if (j < 0 || j >= LECS.length) return;
+  [LECS[i], LECS[j]] = [LECS[j], LECS[i]]; tabLecciones();
+  try { await api('reordenar', { auth: true, body: { curso_id: CURSO.id, orden: LECS.map(l => l.id) } }); } catch (e) { manejarError(e); }
+}
+
+function tabAlumnos() {
+  const total = LECS.length || 1;
+  $('tab').innerHTML = `<div class="card">
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Alumnos</h2><button class="btn sm sec" onclick="$('am').style.display=$('am').style.display==='none'?'':'none'">+ Dar acceso manual</button></div>
+    <div id="am" style="display:none;margin-top:10px" class="alert info">
+      <p style="margin-bottom:8px">Útil si te pagaron por transferencia o quieres regalar el curso.</p>
+      <div class="two"><input type="text" id="am-n" placeholder="Nombre"><input type="email" id="am-e" placeholder="Correo"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sm" onclick="accesoManual(this)">Dar acceso y enviar correo</button></div>
+    </div>
+    ${ALUMNOS.length ? `<div style="overflow-x:auto;margin-top:12px"><table><thead><tr><th>Alumno</th><th>Pago</th><th>Avance</th><th>Último acceso</th><th></th></tr></thead><tbody>
+      ${ALUMNOS.map(a => `<tr><td><b>${esc(a.nombre)}</b><div class="mut">${esc(a.email)}${a.telefono ? ' · ' + esc(a.telefono) : ''}</div></td>
+        <td>${a.estado === 'pagado' ? clp(a.monto) : '<span class="pill">manual</span>'}</td>
+        <td>${Math.round(((a.completadas || []).length / total) * 100)}%</td>
+        <td class="mut">${a.ultimo_acceso ? new Date(a.ultimo_acceso).toLocaleDateString('es-CL') : '—'}</td>
+        <td><button class="btn ghost sm" onclick="reenviar('${a.id}', this)">Reenviar acceso</button></td></tr>`).join('')}
+    </tbody></table></div>` : '<p class="mut" style="margin-top:12px">Aún no hay alumnos. Publica el curso y comparte el link de venta.</p>'}
+  </div>`;
+}
+async function accesoManual(btn) {
+  cargando(btn, true, 'Enviando…');
+  try {
+    const d = await api('alumno_manual', { auth: true, body: { curso_id: CURSO.id, nombre: $('am-n').value, email: $('am-e').value } });
+    mostrarLinkAlumno(d); abrirCurso(CURSO.id);
+  } catch (e) { cargando(btn, false); manejarError(e); }
+}
+async function reenviar(id, btn) {
+  cargando(btn, true, '…');
+  try { const d = await api('reenviar_acceso', { auth: true, body: { compra_id: id } }); mostrarLinkAlumno(d); }
+  catch (e) { manejarError(e); }
+  cargando(btn, false);
+}
+function mostrarLinkAlumno(d) {
+  if (d.link) prompt(d.email_enviado ? 'Enviamos el acceso por correo. También puedes copiar este link y mandarlo por WhatsApp (el link anterior deja de funcionar):' : 'No pudimos enviar el correo. Copia este link y envíaselo al alumno:', d.link);
+}
+
+iniciar();
+</script>
+</body>
+</html>
