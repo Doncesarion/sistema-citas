@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { waitUntil } from '@vercel/functions';
+import { sharedWaConfig, parsearBoton, buscarConfirmacionActiva } from '../lib/whatsapp.js';
 const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
 const BASE_URL     = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
@@ -248,13 +249,41 @@ export default async function handler(req, res) {
 
   // ── Parsear mensaje según canal ───────────────────────────────────────────
   let canal, canal_user_id, canal_user_name, mensaje, channelKey, channelValue;
+  let boton = null;
 
   if (body.object === 'whatsapp_business_account') {
     const change = body.entry?.[0]?.changes?.[0];
     const msg    = change?.value?.messages?.[0];
-    if (!msg) return res.status(200).end();
+    if (!msg) {
+      // Estados de entrega de las confirmaciones enviadas (enviado/entregado/leído/fallido)
+      const st = change?.value?.statuses?.[0];
+      if (st?.id) {
+        const SH = { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+        const map = { delivered: 'entregada', read: 'leida', failed: 'error' };
+        const nuevo = map[st.status];
+        if (nuevo) {
+          const patch = nuevo === 'error'
+            ? { estado: 'error', error: String(st.errors?.[0]?.title || st.errors?.[0]?.message || 'failed').slice(0, 300) }
+            : { estado: nuevo };
+          await fetch(`${SUPABASE_URL}/rest/v1/wa_confirmaciones?wamid=eq.${encodeURIComponent(st.id)}&estado=in.(enviando,enviada,entregada)`, {
+            method: 'PATCH', headers: SH, body: JSON.stringify(patch)
+          }).catch(() => {});
+        }
+      }
+      return res.status(200).end();
+    }
     const isAudio = msg.type === 'audio' || msg.type === 'voice';
-    if (!isAudio && msg.type !== 'text') return res.status(200).end();
+    // Respuesta a botones: plantilla (type "button") o mensaje interactivo (type "interactive")
+    if (msg.type === 'button') {
+      boton = parsearBoton(msg.button?.payload, msg.button?.text);
+      if (boton) boton.texto = msg.button?.text || boton.accion;
+    } else if (msg.type === 'interactive') {
+      const rep = msg.interactive?.button_reply || msg.interactive?.list_reply;
+      boton = parsearBoton(rep?.id, rep?.title);
+      if (boton) boton.texto = rep?.title || boton.accion;
+    }
+    if (boton) boton.wamid_contexto = msg.context?.id || null;
+    if (!isAudio && msg.type !== 'text' && !boton) return res.status(200).end();
     canal           = 'whatsapp';
     canal_user_id   = msg.from;
     canal_user_name = change?.value?.contacts?.[0]?.profile?.name || msg.from;
@@ -286,6 +315,12 @@ export default async function handler(req, res) {
           );
           const [cli] = await rr.json();
           waToken = cli?.canales_meta?.wa_token || null;
+        } catch(e) {
+          console.error('meta-webhook: error obteniendo waToken:', e.message);
+        }
+        try {
+          const _sw = sharedWaConfig();
+          if (!waToken && _sw.ready && channelValue === _sw.phoneId) waToken = _sw.token;
         } catch(e) {
           console.error('meta-webhook: error obteniendo waToken:', e.message);
         }
@@ -349,6 +384,8 @@ export default async function handler(req, res) {
           }
         }
       }
+    } else if (boton) {
+      mensaje = boton.texto;
     } else {
       mensaje = msg.text.body;
     }
@@ -378,9 +415,27 @@ export default async function handler(req, res) {
 
   if (!channelValue) return res.status(200).end();
 
-  // ── Buscar cliente por channel ID en Supabase ─────────────────────────────
+  // ── Número compartido de attempo: ¿es la respuesta a una confirmación de cita? ──
   let cliente_id = null, accessToken = null, canal_user_photo = null;
-  try {
+  let citaContextoId = null;
+  const sharedWa = sharedWaConfig();
+  let viaNumeroCompartido = false;
+  if (canal === 'whatsapp' && sharedWa.ready && channelValue === sharedWa.phoneId) {
+    const conf = await buscarConfirmacionActiva({
+      sh, telefono: canal_user_id,
+      wamidContexto: boton?.wamid_contexto || null,
+      citaId: boton?.cita_id || null
+    });
+    if (conf) {
+      cliente_id = conf.cliente_id;
+      citaContextoId = conf.cita_id;
+      accessToken = sharedWa.token;
+      viaNumeroCompartido = true;
+    }
+  }
+
+  // ── Buscar cliente por channel ID en Supabase ─────────────────────────────
+  if (!viaNumeroCompartido) try {
     const supaUrl = `${SUPABASE_URL}/rest/v1/clientes_sistema?canales_meta->>${channelKey}=eq.${encodeURIComponent(channelValue)}&select=id,canales_meta&limit=1`;
     const r = await fetch(supaUrl, { headers: sh });
     const [cli] = await r.json();
@@ -446,7 +501,7 @@ export default async function handler(req, res) {
     process.env.ATTEMPO_FB_PAGE_ID,
     process.env.ATTEMPO_IG_ACCOUNT_ID
   ].filter(Boolean);
-  const isAttempoChannel = !!(channelValue && attempoChannels.includes(channelValue));
+  const isAttempoChannel = !viaNumeroCompartido && !!(channelValue && attempoChannels.includes(channelValue));
 
   // ── Guardar conversación y mensaje entrante ───────────────────────────────
   let conversacion_id = null;
@@ -555,7 +610,10 @@ export default async function handler(req, res) {
         access_token: accessToken,
         channel_value: channelValue,
         conversacion_id,
-        is_attempo_channel: isAttempoChannel
+        is_attempo_channel: isAttempoChannel,
+        cita_contexto_id: citaContextoId,
+        boton_accion: boton?.accion || null,
+        via_numero_compartido: viaNumeroCompartido
       })
     }).catch(e => console.error('meta-webhook: bot-chat fire error:', e.message))
   );

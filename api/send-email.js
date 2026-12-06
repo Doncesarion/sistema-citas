@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
+import { enviarConfirmacionCita, sharedWaConfig } from '../lib/whatsapp.js';
 
 const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
 const BASE_URL     = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
@@ -439,6 +440,49 @@ async function procesarRecordatorios(sh, shJson, soloClienteId = null) {
   return { enviados, errores };
 }
 
+// ── Confirmación de citas por WhatsApp (plantilla con botones) ───────────────
+// Corre con el cron (8:00 y 20:00 Santiago). Envía a citas pendientes que ocurren
+// entre 2 y 30 horas desde ahora, solo para negocios con confirmacion_wa_activa.
+function fechaHoraStgo(ms) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false
+  }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day} ${p.hour === '24' ? '00' : p.hour}:${p.minute}`;
+}
+
+async function procesarConfirmacionesWa(sh, soloClienteId = null) {
+  const resultado = { enviadas: 0, omitidas: 0, errores: [] };
+  if (!sharedWaConfig().ready) return { ...resultado, omitido: 'WhatsApp de attempo no configurado' };
+  try {
+    const filtro = soloClienteId ? `&id=eq.${soloClienteId}` : '';
+    const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?confirmacion_wa_activa=eq.true&select=id,nombre_negocio${filtro}`, { headers: sh });
+    const clientes = await rCli.json();
+    if (!Array.isArray(clientes) || !clientes.length) return resultado;
+
+    const desde = fechaHoraStgo(Date.now() + 2 * 3600 * 1000);
+    const hasta = fechaHoraStgo(Date.now() + 30 * 3600 * 1000);
+    for (const cli of clientes) {
+      const url = `${SUPABASE_URL}/rest/v1/citas?cliente_id=eq.${cli.id}&estado=eq.pending&fecha=gte.${desde.slice(0, 10)}&fecha=lte.${hasta.slice(0, 10)}&tel_paciente=not.is.null&select=id,cliente_id,fecha,hora,nombre_paciente,tel_paciente,servicio,especialistas(nombre)&order=fecha.asc,hora.asc&limit=200`;
+      const rC = await fetch(url, { headers: sh });
+      const citas = await rC.json();
+      if (!Array.isArray(citas)) { resultado.errores.push(`cliente ${cli.id}: error leyendo citas`); continue; }
+      for (const cita of citas) {
+        const momento = `${cita.fecha} ${String(cita.hora || '').slice(0, 5)}`;
+        if (momento < desde || momento > hasta) continue;
+        const r = await enviarConfirmacionCita({ sh, cita, negocio: cli.nombre_negocio, profesional: cita.especialistas?.nombre || null });
+        if (r.ok) resultado.enviadas++;
+        else if (r.motivo === 'ya_enviada' || r.motivo === 'sin_telefono') resultado.omitidas++;
+        else resultado.errores.push(`cita ${cita.id}: ${r.motivo}`);
+      }
+    }
+  } catch (e) {
+    console.error('send-email: error en confirmaciones WA:', e.message);
+    resultado.errores.push(e.message);
+  }
+  return resultado;
+}
+
 // ── Email de aviso 2 días antes de que expire el trial demo ──────────────────
 async function procesarTrialReminder(sh, shJson) {
   const enviados = [];
@@ -713,6 +757,8 @@ export default async function handler(req, res) {
     if (trialResult.enviados.length) console.log('send-email: trial reminders —', trialResult.enviados.length, 'enviados');
     const evalResult = await procesarEvaluaciones(sh, shJson);
     if (evalResult.enviados) console.log('send-email: evaluaciones —', evalResult.enviados, 'enviadas');
+    const confWa = await procesarConfirmacionesWa(sh);
+    console.log('send-email: confirmaciones WA —', confWa.enviadas, 'enviadas,', confWa.errores.length, 'errores');
 
     // Reset mensual de cuota WA si cambió el mes
     try {
@@ -727,7 +773,7 @@ export default async function handler(req, res) {
       console.error('send-email: error reset WA mensual:', e.message);
     }
 
-    return res.status(200).json({ ...result, trial_reminders: trialResult.enviados, evaluaciones: evalResult.enviados });
+    return res.status(200).json({ ...result, trial_reminders: trialResult.enviados, evaluaciones: evalResult.enviados, confirmaciones_wa: confWa });
   }
 
   if (req.method !== 'POST') return res.status(405).end();
@@ -737,9 +783,27 @@ export default async function handler(req, res) {
     return res.status(401).json({ error: 'No autorizado' });
   }
 
-  if (!process.env.RESEND_API_KEY) return res.status(500).json({ error: 'Sin clave de email' });
-
   const body = req.body || {};
+
+  // — Enviar confirmación de cita por WhatsApp (manual, desde el panel) —
+  if (body.type === 'wa_confirmacion') {
+    const cid = resolveClienteId(req, null);
+    if (!cid) return res.status(401).json({ error: 'No autorizado' });
+    if (body.cita_id && !/^[0-9a-f-]{36}$/i.test(body.cita_id)) return res.status(400).json({ error: 'cita_id inválido' });
+    // Sin cita_id: corre el proceso automático solo para este negocio
+    if (!body.cita_id) return res.status(200).json(await procesarConfirmacionesWa(sh, cid));
+    const rC = await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${body.cita_id}&cliente_id=eq.${cid}&select=id,cliente_id,fecha,hora,nombre_paciente,tel_paciente,servicio,estado,especialistas(nombre)&limit=1`, { headers: sh });
+    const [cita] = await rC.json().catch(() => []);
+    if (!cita) return res.status(404).json({ error: 'Cita no encontrada' });
+    if (cita.estado === 'canceled') return res.status(400).json({ error: 'La cita está cancelada' });
+    const rN = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cid}&select=nombre_negocio&limit=1`, { headers: sh });
+    const [cli] = await rN.json().catch(() => []);
+    const r = await enviarConfirmacionCita({ sh, cita, negocio: cli?.nombre_negocio, profesional: cita.especialistas?.nombre || null });
+    if (!r.ok) return res.status(r.motivo === 'ya_enviada' ? 409 : 400).json({ error: r.motivo });
+    return res.status(200).json({ ok: true, wamid: r.wamid });
+  }
+
+  if (!process.env.RESEND_API_KEY) return res.status(500).json({ error: 'Sin clave de email' });
 
   // — Enviar recordatorios manualmente —
   if (body.type === 'enviar_recordatorios') {
