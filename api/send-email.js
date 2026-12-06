@@ -59,6 +59,8 @@ function resolveClienteId(req, defaultId) {
   return session?.cliente_id || defaultId;
 }
 
+import { procesarCorreosTrial } from '../lib/trial.js';
+
 function he(str) {
   if (!str && str !== 0) return '';
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
@@ -486,63 +488,11 @@ async function procesarConfirmacionesWa(sh, soloClienteId = null) {
 // ── Email de aviso 2 días antes de que expire el trial demo ──────────────────
 async function procesarTrialReminder(sh, shJson) {
   const enviados = [];
+  // Correos de la prueba (días 1, 3 y 7, aviso 2 días antes, prueba vencida y
+  // primera reserva) viven en lib/trial.js. Solo se envían en el cron de la mañana.
   try {
-    const en2dias = new Date();
-    en2dias.setDate(en2dias.getDate() + 2);
-    const fecha2d = en2dias.toISOString().split('T')[0];
-
-    const r = await fetch(
-      `${SUPABASE_URL}/rest/v1/clientes_sistema?plan=eq.demo&fecha_expiracion=eq.${fecha2d}&activo=eq.true&select=id,email,contacto_nombre`,
-      { headers: sh }
-    );
-    const clientes = await r.json();
-    if (!Array.isArray(clientes) || !clientes.length) return { enviados };
-
-    for (const cli of clientes) {
-      if (!cli.email) continue;
-      const nombre = cli.contacto_nombre ? cli.contacto_nombre.split(' ')[0] : 'Usuario';
-      try {
-        await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            from: 'attempo <contacto@attempo.cl>',
-            to: [cli.email],
-            subject: `${nombre}, tu prueba de attempo vence en 2 días`,
-            html: `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"></head>
-<body style="margin:0;padding:0;background:#f5f3ff;font-family:Inter,Arial,sans-serif">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f3ff;padding:40px 20px">
-<tr><td align="center">
-<table width="520" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(108,92,228,0.10)">
-<tr><td style="background:#6C5CE4;padding:28px 32px;text-align:center">
-  <img src="https://app.attempo.cl/logo_attempo.png" alt="attempo" height="36" style="display:block;margin:0 auto 8px">
-  <p style="margin:0;color:rgba(255,255,255,0.85);font-size:13px">Todo a tu tiempo</p>
-</td></tr>
-<tr><td style="padding:32px;text-align:center">
-  <h2 style="margin:0 0 12px;color:#2d2d2d;font-size:22px">¡Hola, ${he(nombre)}! ⏱</h2>
-  <p style="margin:0 0 20px;color:#6b7280;font-size:15px;line-height:1.6">
-    Tu período de prueba gratuita de attempo <strong style="color:#DC2626">vence en 2 días</strong>.<br>
-    Contrata un plan ahora para seguir gestionando tus citas sin interrupciones.
-  </p>
-  <a href="https://wa.me/56957285407?text=Hola%2C%20quiero%20contratar%20un%20plan%20de%20attempo" style="display:inline-block;padding:14px 32px;background:#25D366;color:#fff;text-decoration:none;border-radius:10px;font-size:15px;font-weight:600;margin-bottom:10px">Contratar por WhatsApp →</a>
-  <br>
-  <a href="mailto:contacto@attempo.cl" style="display:inline-block;padding:11px 28px;background:#6C5CE4;color:#fff;text-decoration:none;border-radius:10px;font-size:14px;font-weight:600">Escribir a contacto@attempo.cl →</a>
-  <p style="margin:20px 0 0;color:#9ca3af;font-size:12px">Si ya coordinaste tu plan, ignora este mensaje.</p>
-</td></tr>
-<tr><td style="background:#f9f8ff;padding:16px 32px;text-align:center;border-top:1px solid #ede9fe">
-  <p style="margin:0;color:#9ca3af;font-size:12px">attempo — Todo a tu tiempo</p>
-</td></tr>
-</table>
-</td></tr>
-</table>
-</body></html>`
-          })
-        });
-        enviados.push(cli.email);
-      } catch(e) {
-        console.error('trial_reminder email error:', cli.email, e.message);
-      }
-    }
+    const r = await procesarCorreosTrial(sh);
+    r.enviados.forEach(e => enviados.push(`${e.email} (${e.tipo})`));
   } catch(e) {
     console.error('procesarTrialReminder error:', e.message);
   }
