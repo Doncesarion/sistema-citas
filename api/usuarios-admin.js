@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { actorPanel } from '../lib/actividad.js';
 import { promisify } from 'util';
 import PDFDocument from 'pdfkit';
 const scryptAsync = promisify(crypto.scrypt);
@@ -151,7 +152,7 @@ export default async function handler(req, res) {
     }
     const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
     const KEY = process.env.SUPABASE_SERVICE_KEY;
-    const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
+    const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', 'x-actor': actorPanel(req) };
     try {
       const check = await fetch(
         `${SUPABASE_URL}/rest/v1/usuarios?email=eq.${encodeURIComponent(email)}&cliente_id=eq.${cliente_id}&select=id,nombre`,
@@ -220,7 +221,7 @@ export default async function handler(req, res) {
 
     const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
     const SUPABASE_KEY = process.env.SUPABASE_SERVICE_KEY;
-    const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' };
+    const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json', 'x-actor': actorPanel(req) };
 
     const ident = email.toLowerCase();
     const rGet = await fetch(
@@ -258,7 +259,7 @@ export default async function handler(req, res) {
 
     const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
     const KEY = process.env.SUPABASE_SERVICE_KEY;
-    const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
+    const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', 'x-actor': actorPanel(req) };
     const emailLower = email.toLowerCase().trim();
     const negocio    = nombre_negocio.trim();
 
@@ -1139,7 +1140,8 @@ export default async function handler(req, res) {
   const sh = {
     apikey: SUPABASE_KEY,
     Authorization: `Bearer ${SUPABASE_KEY}`,
-    'Content-Type': 'application/json'
+    'Content-Type': 'application/json',
+    'x-actor': actorPanel(req)
   };
 
   try {

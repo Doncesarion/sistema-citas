@@ -1,4 +1,6 @@
 import crypto from 'crypto';
+import { ultimos8, fechaLarga, marcarConfirmacion } from '../lib/whatsapp.js';
+import { atenderDueno } from '../lib/agente-dueno.js';
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
 function generateManageToken(cita_id) {
@@ -56,7 +58,8 @@ export default async function handler(req, res) {
     }
   }
 
-  const { cliente_id, canal, canal_user_id, canal_user_name, mensaje, send_reply, access_token: metaAccessToken, channel_value: metaChannelValue, conversacion_id: metaConversacionId, is_attempo_channel: isAttempoChannel } = incomingBody;
+  const { cliente_id, canal, canal_user_id, canal_user_name, mensaje, send_reply, access_token: metaAccessToken, channel_value: metaChannelValue, conversacion_id: metaConversacionId, is_attempo_channel: isAttempoChannel, cita_contexto_id: citaContextoIdRaw, boton_accion: botonAccion } = incomingBody;
+  const citaContextoId = typeof citaContextoIdRaw === 'string' && /^[0-9a-f-]{36}$/i.test(citaContextoIdRaw) ? citaContextoIdRaw : null;
   if (!cliente_id || !canal || !canal_user_id || !mensaje) {
     return res.status(400).json({ error: 'Datos incompletos' });
   }
@@ -71,10 +74,27 @@ export default async function handler(req, res) {
   const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
   const SUPABASE_KEY  = process.env.SUPABASE_SERVICE_KEY;
   const SUPABASE_URL  = 'https://xztqawulvrtjvtfixofy.supabase.co';
-  const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
+  const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'x-actor': `bot:${String(canal || 'web').slice(0, 20)}` };
   const shJson = { ...sh, 'Content-Type': 'application/json' };
 
   if (!ANTHROPIC_KEY) return res.status(500).json({ error: 'API key no configurada' });
+
+  // ── Modo dueño (solo desde el webhook, con clave interna ya verificada arriba) ──
+  if (incomingBody.modo === 'dueno') {
+    if (canal !== 'whatsapp' || !metaAccessToken || !metaChannelValue) return res.status(400).json({ error: 'Datos incompletos' });
+    try {
+      const out = await atenderDueno({
+        cliente_id, telefono: canal_user_id, mensaje,
+        phoneId: metaChannelValue, token: metaAccessToken,
+        sh: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+        anthropicKey: ANTHROPIC_KEY
+      });
+      return res.status(200).json(out);
+    } catch (e) {
+      console.error('bot-chat modo dueño error:', e.message);
+      return res.status(500).json({ error: 'Error interno' });
+    }
+  }
 
   // Typing indicator — Instagram / Messenger (fire and forget)
   if (send_reply && metaAccessToken && metaChannelValue && (canal === 'instagram' || canal === 'messenger')) {
@@ -145,7 +165,7 @@ export default async function handler(req, res) {
     if (Array.isArray(sessions) && sessions.length > 0) {
       sessionId = sessions[0].id;
       historial = Array.isArray(sessions[0].messages) ? sessions[0].messages : [];
-      if (sessions[0].pausa_bot) {
+      if (sessions[0].pausa_bot && !(botonAccion === 'CONFIRMAR' && citaContextoId)) {
         // Cargar protocolo_urgencia desde bot_config
         let protocoloUrgencia = '';
         try {
@@ -541,7 +561,7 @@ export default async function handler(req, res) {
       fetch(`${SUPABASE_URL}/rest/v1/especialistas?cliente_id=eq.${cliente_id}&activo=eq.true&select=id,nombre,especialidad,horario&order=nombre.asc`, { headers: sh })
         .then(r => r.json()).catch(() => []),
       canal === 'whatsapp' && canal_user_id
-        ? fetch(`${SUPABASE_URL}/rest/v1/citas?cliente_id=eq.${cliente_id}&tel_paciente=eq.${encodeURIComponent(canal_user_id)}&estado=not.in.(canceled,cancelada)&select=nombre_paciente,fecha,hora,servicio,estado&order=fecha.desc,hora.desc&limit=3`, { headers: sh })
+        ? fetch(`${SUPABASE_URL}/rest/v1/citas?cliente_id=eq.${cliente_id}&tel_paciente=ilike.*${ultimos8(canal_user_id) || 'x'}&estado=not.in.(canceled,cancelada)&select=nombre_paciente,fecha,hora,servicio,estado&order=fecha.desc,hora.desc&limit=3`, { headers: sh })
             .then(r => r.ok ? r.json() : []).catch(() => [])
         : Promise.resolve([]),
       fetch(`${SUPABASE_URL}/rest/v1/leads?cliente_id=eq.${cliente_id}&canal=eq.${encodeURIComponent(canal)}&canal_user_id=eq.${encodeURIComponent(canal_user_id)}&select=nombre,interes,resumen,estado,notas&order=created_at.desc&limit=1`, { headers: sh })
@@ -628,6 +648,151 @@ export default async function handler(req, res) {
     }
   } catch (e) {
     console.error('bot-chat: error en carga paralela:', e.message);
+  }
+
+  // ── Gestión de citas existentes por WhatsApp (confirmar / cancelar / reagendar) ──
+  // Solo en WhatsApp: el teléfono del canal es lo que prueba que la cita es del paciente.
+  const puedeGestionarCitas = canal === 'whatsapp' && !!ultimos8(canal_user_id);
+  let gestionRealizada = null; // { accion, cita_id }
+
+  function estadoLegible(e) {
+    return { pending: 'pendiente de confirmar', confirmed: 'confirmada', canceled: 'cancelada', done: 'realizada', 'no-show': 'no asistió', pending_payment: 'pendiente de pago' }[e] || e;
+  }
+
+  async function cargarCitaPropia(cita_id) {
+    if (!puedeGestionarCitas) return { error: 'Solo se pueden gestionar citas por WhatsApp.' };
+    if (!/^[0-9a-f-]{36}$/i.test(cita_id || '')) return { error: 'Cita no válida' };
+    const r = await fetch(
+      `${SUPABASE_URL}/rest/v1/citas?id=eq.${cita_id}&cliente_id=eq.${cliente_id}&select=id,fecha,hora,servicio,estado,tel_paciente,nombre_paciente,especialista_id,especialistas(nombre)&limit=1`,
+      { headers: sh }
+    );
+    const [cita] = r.ok ? await r.json() : [];
+    if (!cita) return { error: 'No encontré esa cita.' };
+    if (ultimos8(cita.tel_paciente) !== ultimos8(canal_user_id)) return { error: 'Esa cita no está asociada a este número de WhatsApp.' };
+    return { cita };
+  }
+
+  function resumenCita(c) {
+    return {
+      cita_id: c.id,
+      fecha: c.fecha,
+      fecha_texto: fechaLarga(c.fecha),
+      hora: String(c.hora || '').slice(0, 5),
+      servicio: c.servicio || 'Consulta',
+      profesional: c.especialistas?.nombre || null,
+      especialista_id: c.especialista_id || null,
+      estado: estadoLegible(c.estado)
+    };
+  }
+
+  async function ejecutarVerMisCitas() {
+    if (!puedeGestionarCitas) return { error: 'Solo disponible por WhatsApp.' };
+    const hoyISO = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+    const r = await fetch(
+      `${SUPABASE_URL}/rest/v1/citas?cliente_id=eq.${cliente_id}&tel_paciente=ilike.*${ultimos8(canal_user_id)}&fecha=gte.${hoyISO}&estado=not.in.(canceled,cancelada,done,no-show)&select=id,fecha,hora,servicio,estado,tel_paciente,especialista_id,especialistas(nombre)&order=fecha.asc,hora.asc&limit=5`,
+      { headers: sh }
+    );
+    const citas = r.ok ? await r.json() : [];
+    if (!Array.isArray(citas) || !citas.length) return { citas: [], mensaje: 'No hay citas próximas asociadas a este número.' };
+    return { citas: citas.map(resumenCita) };
+  }
+
+  async function ejecutarConfirmarCita({ cita_id }) {
+    const { cita, error } = await cargarCitaPropia(cita_id);
+    if (error) return { error };
+    if (cita.estado === 'canceled') return { error: 'Esa cita está cancelada. Si quiere, puede agendar una nueva.' };
+    if (cita.estado !== 'confirmed') {
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${cita.id}&cliente_id=eq.${cliente_id}`, {
+        method: 'PATCH', headers: { ...shJson, 'x-actor': 'whatsapp:paciente', Prefer: 'return=minimal' },
+        body: JSON.stringify({ estado: 'confirmed' })
+      });
+      if (!r.ok) return { error: 'No pude confirmar la cita en el sistema.' };
+    }
+    marcarConfirmacion({ sh, cita_id: cita.id, estado: 'confirmada' });
+    gestionRealizada = { accion: 'confirmar', cita_id: cita.id };
+    return { ok: true, cita: resumenCita({ ...cita, estado: 'confirmed' }) };
+  }
+
+  async function llamarGestionarCita(body) {
+    const r = await fetch(`${BASE_URL}/api/crear-cita`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_SECRET || '' },
+      body: JSON.stringify({ ...body, token: generateManageToken(body.id) })
+    });
+    const data = await r.json().catch(() => ({}));
+    return r.ok ? { ok: true } : { error: data.error || 'No se pudo actualizar la cita.' };
+  }
+
+  async function ejecutarCancelarCita({ cita_id }) {
+    const { cita, error } = await cargarCitaPropia(cita_id);
+    if (error) return { error };
+    if (cita.estado === 'canceled') return { ok: true, ya_estaba_cancelada: true };
+    const r = await llamarGestionarCita({ id: cita.id, accion: 'cancelar' });
+    if (r.error) return r;
+    marcarConfirmacion({ sh, cita_id: cita.id, estado: 'cancelada' });
+    gestionRealizada = { accion: 'cancelar', cita_id: cita.id };
+    if (emailNegocio && process.env.RESEND_API_KEY) {
+      fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: 'attempo <contacto@attempo.cl>', to: [emailNegocio],
+          subject: `Cita cancelada por WhatsApp — ${cita.nombre_paciente || 'paciente'}`,
+          html: `<p>${(cita.nombre_paciente || 'Un paciente').replace(/</g, '&lt;')} canceló por WhatsApp su cita del <strong>${fechaLarga(cita.fecha)}</strong> a las <strong>${String(cita.hora).slice(0, 5)}</strong>.</p><p>La hora quedó liberada en tu agenda.</p>`
+        })
+      }).catch(() => {});
+    }
+    return { ok: true, cita: resumenCita({ ...cita, estado: 'canceled' }) };
+  }
+
+  async function ejecutarReagendarCita({ cita_id, nueva_fecha, nueva_hora }) {
+    const { cita, error } = await cargarCitaPropia(cita_id);
+    if (error) return { error };
+    if (cita.estado === 'canceled') return { error: 'Esa cita está cancelada. Ofrece agendar una nueva.' };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nueva_fecha || '') || !/^\d{2}:\d{2}$/.test(nueva_hora || '')) return { error: 'Fecha u hora inválida' };
+    if (!cita.especialista_id) return { error: 'Esta cita no tiene profesional asignado; deriva al equipo para reagendarla.' };
+    const disp = await ejecutarBuscarDisponibilidad(cita.especialista_id, nueva_fecha, cita.id);
+    if (!disp.disponible || !Array.isArray(disp.horas) || !disp.horas.includes(nueva_hora)) {
+      return { error: 'Esa hora no está disponible.', horas_disponibles_ese_dia: disp.horas || [], rangos: disp.rangos || null };
+    }
+    const r = await llamarGestionarCita({ id: cita.id, accion: 'reagendar', nueva_fecha, nueva_hora });
+    if (r.error) return r;
+    // El paciente eligió la nueva hora: queda confirmada
+    await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${cita.id}&cliente_id=eq.${cliente_id}`, {
+      method: 'PATCH', headers: { ...shJson, Prefer: 'return=minimal' },
+      body: JSON.stringify({ estado: 'confirmed' })
+    }).catch(() => {});
+    marcarConfirmacion({ sh, cita_id: cita.id, estado: 'reagendada' });
+    gestionRealizada = { accion: 'reagendar', cita_id: cita.id };
+    return { ok: true, cita: resumenCita({ ...cita, fecha: nueva_fecha, hora: nueva_hora, estado: 'confirmed' }) };
+  }
+
+  // Cita sobre la que el paciente está respondiendo (mensaje de confirmación enviado por attempo)
+  let citaContextoTexto = '';
+  if (citaContextoId && puedeGestionarCitas) {
+    const { cita } = await cargarCitaPropia(citaContextoId).catch(() => ({}));
+    if (cita) {
+      const rc = resumenCita(cita);
+
+      // Botón "Confirmar": se resuelve directo, sin pasar por el modelo
+      if (botonAccion === 'CONFIRMAR' && cita.estado !== 'canceled') {
+        const conf = await ejecutarConfirmarCita({ cita_id: cita.id });
+        if (conf.ok) {
+          const nombre = (cita.nombre_paciente || '').split(' ')[0];
+          const resp = `¡Gracias${nombre ? ', ' + nombre : ''}! Tu cita del ${rc.fecha_texto} a las ${rc.hora} quedó confirmada. Te esperamos.`;
+          if (sessionId) {
+            fetch(`${SUPABASE_URL}/rest/v1/chat_sessions?id=eq.${sessionId}`, {
+              method: 'PATCH', headers: { ...shJson, Prefer: 'return=minimal' },
+              body: JSON.stringify({ messages: [...historial, { role: 'user', content: mensaje }, { role: 'assistant', content: resp }].slice(-20), updated_at: new Date().toISOString(), conversation_status: 'agendo' })
+            }).catch(() => {});
+          }
+          await sendMetaReply(resp);
+          return res.status(200).json({ respuesta: resp, cita_confirmada: cita.id });
+        }
+      }
+
+      citaContextoTexto = `\n\nCITA EN CONTEXTO: El paciente está respondiendo al mensaje de confirmación de esta cita (cita_id: ${rc.cita_id}): ${rc.servicio}${rc.profesional ? ' con ' + rc.profesional : ''}, el ${rc.fecha_texto} (${rc.fecha}) a las ${rc.hora}. Estado actual: ${rc.estado}.${botonAccion ? ` Presionó el botón "${botonAccion === 'REAGENDAR' ? 'Reagendar' : botonAccion === 'CANCELAR' ? 'Cancelar' : 'Confirmar'}".` : ''} Si habla de "mi cita" o "la hora", se refiere a esta.`;
+    }
   }
 
   // ── MODO VENTAS (bot de ventas attempo) ──────────────────────────────────
@@ -972,7 +1137,7 @@ ${espTexto}
 
 CATÁLOGO DE SERVICIOS (con precios y duración):
 ${srvTexto}
-${sedesContexto}${pacienteContexto}${leadContexto}${faqsTexto ? `\nPREGUNTAS FRECUENTES:\n${faqsTexto}` : ''}${conocimientoTexto}${baseKnowledge.length ? '\n\nBASE DE CONOCIMIENTO DEL NEGOCIO (usa esta información para responder con precisión):\n' + baseKnowledge.map(k => `[${k.categoria.toUpperCase()}] ${k.titulo}:\n${k.contenido}`).join('\n\n') : ''}${ejemplosKnowledge.length ? '\n\nEJEMPLOS DE CONVERSACIONES REALES (úsalos para calibrar tu tono, estilo y manejo de situaciones frecuentes — no copies literalmente, extrae el patrón):\n' + ejemplosKnowledge.map(k => `--- ${k.titulo} ---\n${k.contenido}`).join('\n\n') : ''}${modoTexto}${promosTexto}
+${sedesContexto}${pacienteContexto}${leadContexto}${citaContextoTexto}${faqsTexto ? `\nPREGUNTAS FRECUENTES:\n${faqsTexto}` : ''}${conocimientoTexto}${baseKnowledge.length ? '\n\nBASE DE CONOCIMIENTO DEL NEGOCIO (usa esta información para responder con precisión):\n' + baseKnowledge.map(k => `[${k.categoria.toUpperCase()}] ${k.titulo}:\n${k.contenido}`).join('\n\n') : ''}${ejemplosKnowledge.length ? '\n\nEJEMPLOS DE CONVERSACIONES REALES (úsalos para calibrar tu tono, estilo y manejo de situaciones frecuentes — no copies literalmente, extrae el patrón):\n' + ejemplosKnowledge.map(k => `--- ${k.titulo} ---\n${k.contenido}`).join('\n\n') : ''}${modoTexto}${promosTexto}
 
 INSTRUCCIONES PARA RESPONDER PREGUNTAS GENERALES:
 - Si preguntan por precios Y el catálogo tiene servicios: lista los precios directamente desde el catálogo.
@@ -1046,8 +1211,13 @@ CUANDO NO HAY DISPONIBILIDAD EN LOS PRÓXIMOS DÍAS:
 - Si ver_disponibilidad_semana retorna vacío o sin slots: no pares con "no hay horas". Di: "Por ahora no tenemos horas disponibles en los próximos días. ¿Quieres que el equipo te contacte apenas se libere una hora?" y usa derivar_humano con motivo "Lista de espera — sin disponibilidad".
 - Si el paciente pide una fecha a más de 2 semanas: usa derivar_humano para que el equipo coordine manualmente.
 
-CANCELACIÓN O REAGENDAMIENTO:
-- El bot no puede cancelar ni modificar citas existentes. Si el paciente lo pide, di: "Para cancelar o reagendar tu cita el equipo te puede ayudar directamente." y usa derivar_humano con motivo "Cancelación o reagendamiento".
+CONFIRMAR, CANCELAR O REAGENDAR UNA CITA EXISTENTE:${puedeGestionarCitas ? `
+- Si hay CITA EN CONTEXTO, trabaja sobre esa cita. Si no, llama a ver_mis_citas para encontrarla. Si tiene más de una próxima, pregunta cuál.
+- Confirmar: si el paciente confirma su asistencia ("sí", "confirmo", "ahí estaré"), llama a confirmar_cita y responde breve y cálido.
+- Reagendar: pregunta qué día le acomoda, llama a buscar_disponibilidad con el especialista_id de la cita y ofrece horas reales. Cuando elija una hora, llama a reagendar_cita. Solo di que quedó cambiada si el tool retorna ok:true.
+- Cancelar: antes de cancelar, ofrece UNA vez reagendar ("¿Prefieres que la cambiemos a otro día?"). Si insiste o dice que no, llama a cancelar_cita. Solo di que quedó cancelada si el tool retorna ok:true. No preguntes el motivo más de una vez.
+- Si un tool retorna error porque la cita no está asociada a este número, explica con amabilidad y usa derivar_humano con motivo "Gestión de cita".` : `
+- Por este canal no puedes modificar citas. Si el paciente lo pide, di: "Para cancelar o reagendar tu cita el equipo te puede ayudar directamente." y usa derivar_humano con motivo "Cancelación o reagendamiento".`}
 
 URGENCIAS Y CRISIS (SALUD MENTAL O FÍSICA):
 - Si el paciente expresa dolor intenso, urgencia real, pensamiento de hacerse daño u otro estado de crisis: NO intentes agendar. Di de inmediato: "Entiendo que es urgente. Te pido que llames al SAPU más cercano o al fono de orientación 600 360 7777 (MINSAL). También puedo avisarle al equipo ahora." y usa derivar_humano con motivo "URGENCIA".
@@ -1152,6 +1322,39 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
     }
   ];
 
+  if (puedeGestionarCitas) {
+    tools.push(
+      {
+        name: 'ver_mis_citas',
+        description: 'Lista las próximas citas del paciente asociadas a su número de WhatsApp, con su cita_id, fecha, hora, profesional y estado. Úsala cuando quiera confirmar, cambiar o cancelar una cita y no hay CITA EN CONTEXTO, o cuando pregunte "¿cuándo es mi hora?".',
+        input_schema: { type: 'object', properties: {}, required: [] }
+      },
+      {
+        name: 'confirmar_cita',
+        description: 'Marca como confirmada la asistencia del paciente a una cita existente.',
+        input_schema: { type: 'object', properties: { cita_id: { type: 'string' } }, required: ['cita_id'] }
+      },
+      {
+        name: 'reagendar_cita',
+        description: 'Cambia una cita existente a otra fecha y hora con el mismo profesional. Verifica disponibilidad antes de mover. Úsala solo cuando el paciente ya eligió la nueva hora.',
+        input_schema: {
+          type: 'object',
+          properties: {
+            cita_id:     { type: 'string' },
+            nueva_fecha: { type: 'string', description: 'YYYY-MM-DD' },
+            nueva_hora:  { type: 'string', description: 'HH:MM' }
+          },
+          required: ['cita_id', 'nueva_fecha', 'nueva_hora']
+        }
+      },
+      {
+        name: 'cancelar_cita',
+        description: 'Cancela una cita existente y libera la hora. Úsala solo cuando el paciente confirmó que quiere cancelar (después de ofrecerle reagendar una vez).',
+        input_schema: { type: 'object', properties: { cita_id: { type: 'string' } }, required: ['cita_id'] }
+      }
+    );
+  }
+
   // ── 7. Funciones auxiliares ───────────────────────────────────────────────
   function generarSlots(desde, hasta, minutos = 30) {
     const slots = [];
@@ -1183,7 +1386,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
     });
   }
 
-  async function ejecutarBuscarDisponibilidad(especialista_id, fecha) {
+  async function ejecutarBuscarDisponibilidad(especialista_id, fecha, excluirCitaId = null) {
     const _espUuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!_espUuidRe.test(especialista_id || '')) return { error: 'Profesional no válido' };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) return { error: 'Fecha inválida' };
@@ -1208,10 +1411,10 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
 
     // Incluir citas sin especialista_id asignado (pueden bloquear el slot igual)
     const r2 = await fetch(
-      `${SUPABASE_URL}/rest/v1/citas?cliente_id=eq.${cliente_id}&fecha=eq.${fecha}&estado=neq.canceled&or=(especialista_id.eq.${especialista_id},especialista_id.is.null)&select=hora,servicio`,
+      `${SUPABASE_URL}/rest/v1/citas?cliente_id=eq.${cliente_id}&fecha=eq.${fecha}&estado=neq.canceled&or=(especialista_id.eq.${especialista_id},especialista_id.is.null)&select=id,hora,servicio`,
       { headers: sh }
     );
-    const citasExistentes = await r2.json();
+    const citasExistentes = (await r2.json() || []).filter(c => !excluirCitaId || c.id !== excluirCitaId);
 
     // Bloquear todos los slots que caen dentro de la duración de cada cita
     const ocupadas = new Set();
@@ -1629,6 +1832,10 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
     if (nombre === 'derivar_humano') {
       return await ejecutarDerivarHumano(params, [...historial, { role: 'user', content: mensaje }]);
     }
+    if (nombre === 'ver_mis_citas')   return await ejecutarVerMisCitas();
+    if (nombre === 'confirmar_cita')  return await ejecutarConfirmarCita(params || {});
+    if (nombre === 'reagendar_cita')  return await ejecutarReagendarCita(params || {});
+    if (nombre === 'cancelar_cita')   return await ejecutarCancelarCita(params || {});
     return { error: 'Herramienta no reconocida' };
   }
 
@@ -1644,6 +1851,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
   let respuestaFinal  = '';
   let citaCreada      = null;
   let leadCapturado   = false;
+  let usoHerramientaGestion = false;
 
   try {
     for (let i = 0; i < 5; i++) {
@@ -1682,7 +1890,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
 
         // Salvaguarda: si Claude dice "confirmada/listo" sin haber llamado al tool, forzar tool call
         const pareceConfirmacion = /listo|lista|confirmad|agendad|reservad|quedó\s*(agendad|confirmad|reservad)|cita\s+(cread|lista|registrad)|ya\s+quedas|te\s+queda/i.test(respuestaFinal);
-        if (pareceConfirmacion && !citaCreada && i < 4) {
+        if (pareceConfirmacion && !citaCreada && !gestionRealizada && !usoHerramientaGestion && !citaContextoTexto && i < 4) {
           console.log('bot-chat: Claude confirmó sin llamar al tool — forzando crear_cita');
           msgs.push({ role: 'assistant', content: respuestaFinal });
           msgs.push({ role: 'user', content: 'SISTEMA: Detecté que confirmaste la cita sin llamar al tool crear_cita. Eso es un error. Llama AHORA al tool crear_cita con los datos que ya tienes del historial. No respondas texto hasta que el tool retorne ok:true.' });
@@ -1698,6 +1906,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
       const toolResults = [];
 
       for (const block of toolBlocks) {
+        if (['ver_mis_citas', 'confirmar_cita', 'reagendar_cita', 'cancelar_cita'].includes(block.name)) usoHerramientaGestion = true;
         const result = await ejecutarHerramienta(block.name, block.input);
 
         if (block.name === 'crear_cita' && result.ok) {
@@ -1769,7 +1978,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
         messages:            mensajesGuardables,
         canal_user_name:     canal_user_name || null,
         updated_at:          new Date().toISOString(),
-        conversation_status: citaCreada ? 'agendo' : leadCapturado ? 'derivado' : 'esperando_respuesta',
+        conversation_status: (citaCreada || gestionRealizada) ? 'agendo' : leadCapturado ? 'derivado' : 'esperando_respuesta',
         ...(leadCapturado ? { pausa_bot: true } : {}),
       })
     }).catch(e => console.error('bot-chat: error guardando sesión:', e.message));

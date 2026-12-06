@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { actorPanel } from '../lib/actividad.js';
 
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
@@ -193,7 +194,9 @@ async function isEmailLookupRateLimited(ip) {
 export default async function handler(req, res) {
   const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
   const KEY = process.env.SUPABASE_SERVICE_KEY;
-  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
+  const _interna = !!process.env.INTERNAL_API_SECRET && req.headers['x-internal-key'] === process.env.INTERNAL_API_SECRET;
+  const actor = _interna ? 'whatsapp:paciente' : req.headers['x-session-token'] ? actorPanel(req) : 'paciente:web';
+  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', 'x-actor': actor };
 
   // ── GET: consultar datos de una cita (gestionar-cita) ─────────────────────
   if (req.method === 'GET') {
@@ -386,7 +389,10 @@ export default async function handler(req, res) {
     if (!id || !['cancelar', 'reagendar', 'feedback'].includes(accion)) return res.status(400).json({ error: 'Acción inválida' });
 
     const ipGestionar = (req.headers['x-forwarded-for'] || 'unknown').split(',')[0].trim();
-    if (await isGestionRateLimited(ipGestionar)) {
+    // Llamadas internas (agente de WhatsApp) no pasan por el rate limit por IP:
+    // todas salen desde la misma IP de Vercel. Igual deben traer un token válido de la cita.
+    const esInterna = !!process.env.INTERNAL_API_SECRET && req.headers['x-internal-key'] === process.env.INTERNAL_API_SECRET;
+    if (!esInterna && await isGestionRateLimited(ipGestionar)) {
       return res.status(429).json({ error: 'Demasiadas solicitudes. Intenta más tarde.' });
     }
 
