@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { actorPanel } from '../lib/actividad.js';
 
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
@@ -193,7 +194,9 @@ async function isEmailLookupRateLimited(ip) {
 export default async function handler(req, res) {
   const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
   const KEY = process.env.SUPABASE_SERVICE_KEY;
-  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
+  const _interna = !!process.env.INTERNAL_API_SECRET && req.headers['x-internal-key'] === process.env.INTERNAL_API_SECRET;
+  const actor = _interna ? 'whatsapp:paciente' : req.headers['x-session-token'] ? actorPanel(req) : 'paciente:web';
+  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', 'x-actor': actor };
 
   // ── GET: consultar datos de una cita (gestionar-cita) ─────────────────────
   if (req.method === 'GET') {

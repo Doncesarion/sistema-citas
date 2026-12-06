@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { actorPanel } from '../lib/actividad.js';
 
 const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
 
@@ -61,7 +62,7 @@ export default async function handler(req, res) {
     cliente_id = override;
   }
   const KEY = process.env.SUPABASE_SERVICE_KEY;
-  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}` };
+  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'x-actor': actorPanel(req) };
   const shJ = { ...sh, 'Content-Type': 'application/json' };
 
   // ── GET ?action=stats — contadores IA + recordatorios del mes ────────────

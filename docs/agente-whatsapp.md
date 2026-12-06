@@ -17,7 +17,7 @@ Además envía, desde el número de attempo, una **plantilla de confirmación** 
 Los negocios que conectaron su propio WhatsApp también ganan las herramientas de confirmar/reagendar/cancelar en su bot.
 Por seguridad, solo se puede gestionar una cita cuyo teléfono coincide con el número que escribe.
 
-No agrega funciones en `/api` (el plan Hobby sigue en 12): el código compartido está en `lib/whatsapp.js`.
+No agrega funciones en `/api` (el plan Hobby sigue en 12): el código compartido está en `lib/` (`whatsapp.js`, `agente-dueno.js`, `actividad.js`).
 
 ## Puesta en marcha
 
@@ -55,3 +55,26 @@ Después de guardarlas, hacer *Redeploy*.
 
 Prueba manual desde el panel (sesión del negocio): `POST /api/send-email` con
 `{ "type": "wa_confirmacion", "cita_id": "<id>" }`.
+
+## Modo dueño (agenda y actividad por WhatsApp)
+
+Si la dueña o el dueño escribe desde su número registrado, el agente responde como asistente de gestión
+(solo lectura). Ejemplos:
+- "¿Cuántas citas tengo mañana?" / "¿Quién viene hoy con la Dra. Soto?"
+- "¿Alguien canceló o cambió su hora esta semana?"
+- "¿Hicieron cambios en el admin hoy?" → responde qué cambió, cuándo y quién
+  (persona del panel con su nombre y rol, paciente por WhatsApp, paciente por la web, el asistente o un proceso automático).
+- "¿Hay conversaciones esperando respuesta?"
+
+Funciona escribiendo al número de attempo o al WhatsApp propio del negocio, si lo tiene conectado.
+Esos mensajes no aparecen en la bandeja de pacientes ni consumen la cuota de WhatsApp.
+
+### Puesta en marcha
+1. Ejecutar `supabase/actividad_log.sql` en el SQL Editor (crea el registro de actividad y la columna de números del dueño).
+   Desde ese momento se registra todo cambio en citas, profesionales, configuración, usuarios y chatbot.
+   El historial empieza ese día: no hay registro de cambios anteriores.
+2. Registrar los números (formato 569XXXXXXXX, se pueden poner varios):
+   `update clientes_sistema set wa_telefonos_dueno = '{56912345678}' where id = '<cliente_id>';`
+
+Nota: si un mismo número es dueño de varios negocios y escribe al número de attempo, se usa el primero.
+Los números registrados siempre reciben el modo dueño (no el bot de pacientes).

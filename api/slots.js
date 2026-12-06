@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { actorPanel } from '../lib/actividad.js';
 
 const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
@@ -140,7 +141,7 @@ export default async function handler(req, res) {
   }
 
   const KEY = process.env.SUPABASE_SERVICE_KEY;
-  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}` };
+  const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'x-actor': actorPanel(req) };
   const sessionToken = req.headers['x-session-token'];
 
   // — POST: guardar bot_config —

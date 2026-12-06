@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { waitUntil } from '@vercel/functions';
-import { sharedWaConfig, parsearBoton, buscarConfirmacionActiva } from '../lib/whatsapp.js';
+import { sharedWaConfig, parsearBoton, buscarConfirmacionActiva, normalizarTelefono } from '../lib/whatsapp.js';
 const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
 const BASE_URL     = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
@@ -414,6 +414,38 @@ export default async function handler(req, res) {
   }
 
   if (!channelValue) return res.status(200).end();
+
+  // ── Modo dueño: el número que escribe está registrado como dueña/dueño de un negocio ──
+  if (canal === 'whatsapp') {
+    const telDueno = normalizarTelefono(canal_user_id);
+    let candidatos = [];
+    if (telDueno) {
+      try {
+        const rd = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?wa_telefonos_dueno=cs.%7B${telDueno}%7D&select=id,canales_meta&limit=5`, { headers: sh });
+        if (rd.ok) candidatos = await rd.json();   // si la columna aún no existe, simplemente no hay modo dueño
+      } catch (_) {}
+    }
+    const sw = sharedWaConfig();
+    const enCompartido = sw.ready && channelValue === sw.phoneId;
+    const negocioDueno = Array.isArray(candidatos)
+      ? (enCompartido ? candidatos[0] : candidatos.find(c => c.canales_meta?.wa_phone_number_id === channelValue))
+      : null;
+    const tokenDueno = negocioDueno ? (enCompartido ? sw.token : negocioDueno.canales_meta?.wa_token) : null;
+    if (negocioDueno && tokenDueno) {
+      res.status(200).end();
+      waitUntil(
+        fetch(`${BASE_URL}/api/bot-chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_SECRET || '' },
+          body: JSON.stringify({
+            modo: 'dueno', cliente_id: negocioDueno.id, canal: 'whatsapp', canal_user_id: telDueno,
+            mensaje, access_token: tokenDueno, channel_value: channelValue
+          })
+        }).catch(e => console.error('meta-webhook: modo dueño error:', e.message))
+      );
+      return;
+    }
+  }
 
   // ── Número compartido de attempo: ¿es la respuesta a una confirmación de cita? ──
   let cliente_id = null, accessToken = null, canal_user_photo = null;

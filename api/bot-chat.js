@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { ultimos8, fechaLarga, marcarConfirmacion } from '../lib/whatsapp.js';
+import { atenderDueno } from '../lib/agente-dueno.js';
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
 function generateManageToken(cita_id) {
@@ -73,10 +74,27 @@ export default async function handler(req, res) {
   const ANTHROPIC_KEY = process.env.ANTHROPIC_API_KEY;
   const SUPABASE_KEY  = process.env.SUPABASE_SERVICE_KEY;
   const SUPABASE_URL  = 'https://xztqawulvrtjvtfixofy.supabase.co';
-  const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
+  const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}`, 'x-actor': `bot:${String(canal || 'web').slice(0, 20)}` };
   const shJson = { ...sh, 'Content-Type': 'application/json' };
 
   if (!ANTHROPIC_KEY) return res.status(500).json({ error: 'API key no configurada' });
+
+  // ── Modo dueño (solo desde el webhook, con clave interna ya verificada arriba) ──
+  if (incomingBody.modo === 'dueno') {
+    if (canal !== 'whatsapp' || !metaAccessToken || !metaChannelValue) return res.status(400).json({ error: 'Datos incompletos' });
+    try {
+      const out = await atenderDueno({
+        cliente_id, telefono: canal_user_id, mensaje,
+        phoneId: metaChannelValue, token: metaAccessToken,
+        sh: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` },
+        anthropicKey: ANTHROPIC_KEY
+      });
+      return res.status(200).json(out);
+    } catch (e) {
+      console.error('bot-chat modo dueño error:', e.message);
+      return res.status(500).json({ error: 'Error interno' });
+    }
+  }
 
   // Typing indicator — Instagram / Messenger (fire and forget)
   if (send_reply && metaAccessToken && metaChannelValue && (canal === 'instagram' || canal === 'messenger')) {
@@ -685,7 +703,7 @@ export default async function handler(req, res) {
     if (cita.estado === 'canceled') return { error: 'Esa cita está cancelada. Si quiere, puede agendar una nueva.' };
     if (cita.estado !== 'confirmed') {
       const r = await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${cita.id}&cliente_id=eq.${cliente_id}`, {
-        method: 'PATCH', headers: { ...shJson, Prefer: 'return=minimal' },
+        method: 'PATCH', headers: { ...shJson, 'x-actor': 'whatsapp:paciente', Prefer: 'return=minimal' },
         body: JSON.stringify({ estado: 'confirmed' })
       });
       if (!r.ok) return { error: 'No pude confirmar la cita en el sistema.' };
