@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Curso online</title>
+<link rel="icon" type="image/png" href="/logo_attempo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--p:#6C5CE4;--pd:#4F3EE0;--pl:#EEEBFF;--bg:#F8F7FF;--ink:#16143A;--mut:#6b6889;--line:#E7E4F5}
+body{font-family:'Geist',Inter,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6;font-size:15px}
+.hero{background:linear-gradient(135deg,#6C5CE4 0%,#8b5cf6 60%,#a855f7 100%);color:#fff;padding:56px 20px 64px}
+.hero .in{max-width:880px;margin:0 auto}
+.hero .neg{font-size:13px;font-weight:600;opacity:.85;text-transform:uppercase;letter-spacing:.6px}
+.hero h1{font-size:clamp(28px,5vw,42px);line-height:1.15;font-weight:800;margin:10px 0 12px}
+.hero p.sub{font-size:18px;opacity:.92;max-width:640px}
+.hero .meta{margin-top:18px;font-size:14px;opacity:.9;display:flex;gap:18px;flex-wrap:wrap}
+.main{max-width:880px;margin:-36px auto 0;padding:0 16px 80px;display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start}
+@media(max-width:820px){.main{grid-template-columns:1fr}.buy{order:-1}}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;margin-bottom:18px}
+h2{font-size:19px;font-weight:700;margin-bottom:12px}
+.desc p{margin-bottom:12px}
+ul.ben{list-style:none}ul.ben li{padding:6px 0 6px 30px;position:relative}ul.ben li::before{content:'✓';position:absolute;left:4px;top:6px;color:var(--p);font-weight:800}
+.lec{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.lec:last-child{border:0}
+.lec .n{width:28px;height:28px;border-radius:50%;background:var(--pl);color:var(--p);font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.lec .tt{font-weight:600}.lec .r{font-size:13px;color:var(--mut)}
+.tag{font-size:11px;font-weight:700;background:#dcfce7;color:#16a34a;border-radius:999px;padding:2px 8px;margin-left:6px;cursor:pointer;border:0}
+.buy{position:sticky;top:16px}
+.price{font-size:34px;font-weight:800}
+label{display:block;font-weight:600;font-size:13px;margin:12px 0 5px}
+input{width:100%;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:15px 'Geist',Inter,sans-serif}
+input:focus{outline:2px solid var(--pl);border-color:var(--p)}
+.btn{display:block;width:100%;border:0;border-radius:12px;padding:14px;font:700 16px 'Geist',Inter,sans-serif;background:var(--p);color:#fff;cursor:pointer;margin-top:16px}
+.btn:hover{background:var(--pd)}.btn[disabled]{opacity:.6;cursor:wait}
+.small{font-size:12px;color:var(--mut);text-align:center;margin-top:10px}
+.err{color:#dc2626;font-size:13px;margin-top:8px;min-height:1em}
+.ok{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:14px;padding:18px;text-align:center}
+.cv-video{position:relative;padding-top:56.25%;border-radius:12px;overflow:hidden;background:#000;margin:12px 0}
+.cv-video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.prev{margin-top:10px;padding:16px;background:#faf9ff;border-radius:12px;display:none}
+.prev h3{font-size:16px;margin:14px 0 6px}.prev p{margin-bottom:10px}.prev ul,.prev ol{margin:0 0 10px 20px}
+.foot{text-align:center;font-size:12px;color:var(--mut);padding:24px}.foot a{color:var(--p);text-decoration:none}
+.center{max-width:480px;margin:80px auto;text-align:center;padding:0 20px}
+.lnk{color:var(--p);font-size:13px;cursor:pointer;text-decoration:underline;background:none;border:0;font-family:inherit}
+</style>
+</head>
+<body>
+<div id="app"><div class="center"><p>Cargando…</p></div></div>
+<div class="foot">Cursos con <a href="https://attempo.cl" target="_blank" rel="noopener">attempo</a></div>
+
+<script src="/cursos-comun.js"></script>
+<script>
+const { esc, md, videoHtml, clp, api } = window.CursosUI;
+const $ = id => document.getElementById(id);
+const partes = location.pathname.split('/').filter(Boolean); // ['curso', negocio, curso]
+const NEG = decodeURIComponent(partes[1] || ''), CUR = decodeURIComponent(partes[2] || '');
+const qs = new URLSearchParams(location.search);
+let D = null;
+
+async function iniciar() {
+  try { D = await api('publico', { query: { negocio: NEG, curso: CUR } }); }
+  catch (e) { $('app').innerHTML = `<div class="center"><h2>Curso no disponible</h2><p style="color:var(--mut)">Puede que el link esté mal escrito o que el curso ya no esté a la venta.</p></div>`; return; }
+  document.title = D.curso.titulo + ' — ' + D.negocio.nombre;
+  pintar();
+  if (qs.get('compra')) retornoPago();
+}
+
+function pintar() {
+  const c = D.curso, L = D.lecciones;
+  const mins = L.reduce((s, l) => s + (l.duracion_min || 0), 0);
+  $('app').innerHTML = `
+  <div class="hero"><div class="in">
+    <div class="neg">${esc(D.negocio.nombre)} · Curso online</div>
+    <h1>${esc(c.titulo)}</h1>
+    ${c.subtitulo ? `<p class="sub">${esc(c.subtitulo)}</p>` : ''}
+    <div class="meta"><span>📚 ${L.length} lecciones</span>${mins ? `<span>⏱ ${mins >= 60 ? Math.round(mins / 6) / 10 + ' h' : mins + ' min'}</span>` : ''}<span>📱 A tu ritmo, desde el celular</span></div>
+  </div></div>
+  <div class="main">
+    <div>
+      ${c.descripcion ? `<div class="card desc"><h2>Sobre el curso</h2>${md(c.descripcion)}</div>` : ''}
+      ${(c.beneficios || []).length ? `<div class="card"><h2>Lo que vas a lograr</h2><ul class="ben">${c.beneficios.map(b => `<li>${esc(b)}</li>`).join('')}</ul></div>` : ''}
+      ${c.para_quien ? `<div class="card"><h2>¿Para quién es?</h2><p>${esc(c.para_quien)}</p></div>` : ''}
+      <div class="card"><h2>Contenido del curso</h2>
+        ${L.map((l, i) => `<div><div class="lec"><span class="n">${i + 1}</span><div><div class="tt">${esc(l.titulo)}${l.es_preview ? `<button class="tag" onclick="verPrev(${i})">VER GRATIS</button>` : ''}</div>${l.resumen ? `<div class="r">${esc(l.resumen)}</div>` : ''}</div></div>
+          ${l.es_preview ? `<div class="prev" id="prev-${i}">${videoHtml(l.video_url)}${md(l.contenido)}</div>` : ''}</div>`).join('')}
+      </div>
+    </div>
+    <div class="buy"><div class="card" id="buy">${cajaCompra()}</div></div>
+  </div>`;
+}
+
+function cajaCompra() {
+  const c = D.curso;
+  if (!c.puede_pagar) return `<div class="price">${clp(c.precio)}</div><p class="small" style="text-align:left">La venta de este curso aún no está habilitada. Contacta a ${esc(D.negocio.nombre)}.</p>`;
+  return `<div class="price">${c.precio ? clp(c.precio) : 'Gratis'}</div>
+    <p style="color:var(--mut);font-size:13px">Acceso inmediato y para siempre.</p>
+    <label>Tu nombre</label><input id="f-n" autocomplete="name">
+    <label>Tu correo</label><input id="f-e" type="email" autocomplete="email" placeholder="ahí te llega el acceso">
+    <label>WhatsApp (opcional)</label><input id="f-t" type="tel" autocomplete="tel" placeholder="+56 9…">
+    <button class="btn" id="f-b" onclick="comprar()">${c.precio ? 'Comprar curso' : 'Quiero el curso gratis'}</button>
+    <div class="err" id="f-err"></div>
+    ${c.precio ? `<p class="small">🔒 Pago seguro con Mercado Pago</p>` : ''}
+    <p class="small"><button class="lnk" onclick="recuperar()">¿Ya lo compraste? Recupera tu acceso</button></p>`;
+}
+
+function verPrev(i) { const el = $('prev-' + i); el.style.display = el.style.display === 'block' ? 'none' : 'block'; }
+
+async function comprar() {
+  const b = $('f-b'); $('f-err').textContent = '';
+  const body = { negocio: NEG, curso: CUR, nombre: $('f-n').value.trim(), email: $('f-e').value.trim(), telefono: $('f-t').value.trim() };
+  if (!body.nombre || !/^\S+@\S+\.\S+$/.test(body.email)) { $('f-err').textContent = 'Ingresa tu nombre y un correo válido.'; return; }
+  b.disabled = true; b.textContent = 'Un momento…';
+  try {
+    const d = await api('comprar', { body });
+    if (d.gratis) { $('buy').innerHTML = `<div class="ok"><div style="font-size:34px">🎉</div><h2>¡Listo!</h2><p>Te enviamos el acceso a <b>${esc(body.email)}</b>. Revisa también tu carpeta de spam.</p></div>`; return; }
+    location.href = d.url;
+  } catch (e) { $('f-err').textContent = e.message; b.disabled = false; b.textContent = 'Comprar curso'; }
+}
+
+async function retornoPago() {
+  const box = $('buy');
+  if (qs.get('fallo')) { box.insertAdjacentHTML('afterbegin', `<div class="err" style="margin-bottom:10px">El pago no se completó. Puedes intentarlo de nuevo.</div>`); return; }
+  box.innerHTML = `<div class="ok"><p>Confirmando tu pago…</p></div>`;
+  let estado = 'pendiente';
+  try {
+    const d = await api('confirmar', { query: { compra: qs.get('compra'), payment_id: qs.get('payment_id') || qs.get('collection_id') || '' } });
+    estado = d.estado;
+  } catch (e) {}
+  box.innerHTML = estado === 'pagado'
+    ? `<div class="ok"><div style="font-size:34px">🎉</div><h2>¡Gracias por tu compra!</h2><p>Te enviamos el acceso al curso por correo. Revisa también tu carpeta de spam.</p></div>`
+    : `<div class="ok" style="background:#fffbeb;border-color:#fde68a"><h2>Pago en proceso</h2><p>Apenas Mercado Pago lo confirme te llegará el acceso por correo.</p></div>`;
+  history.replaceState(null, '', location.pathname);
+}
+
+async function recuperar() {
+  const email = prompt('Escribe el correo con el que compraste el curso:');
+  if (!email) return;
+  try { await api('recuperar_acceso', { body: { negocio: NEG, curso: CUR, email: email.trim() } }); } catch (e) {}
+  alert('Si ese correo tiene una compra, te enviamos un nuevo link de acceso. Revisa tu bandeja y spam.');
+}
+
+iniciar();
+</script>
+</body>
+</html>
