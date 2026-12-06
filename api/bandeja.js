@@ -129,6 +129,86 @@ export default async function handler(req, res) {
     });
   }
 
+  // ── GET ?action=por-retomar — conversaciones que conviene retomar (seguimiento comercial) ─
+  // Motivos, en orden de prioridad:
+  //   sin_responder        el contacto escribió y nadie le respondió (>30 min)
+  //   fallido              tu último mensaje de WhatsApp no le llegó
+  //   leido_sin_respuesta  leyó tu último mensaje hace >24 h y no respondió
+  //   no_leido             le llegó hace >24 h pero no lo ha leído
+  //   se_enfrio            el último mensaje fue tuyo o del bot hace >24 h y no siguió
+  // Se excluyen conversaciones cerradas, leads agendados/perdidos y lo de hace más de 45 días.
+  if (req.method === 'GET' && req.query.action === 'por-retomar') {
+    const ahoraMs = Date.now();
+    const desde = new Date(ahoraMs - 45 * 864e5).toISOString();
+    const rc = await fetch(
+      `${SUPABASE_URL}/rest/v1/conversaciones?cliente_id=eq.${cliente_id}&estado=neq.cerrado&ultimo_mensaje_at=gte.${desde}&select=id,canal,canal_user_id&limit=500`,
+      { headers: sh }
+    );
+    const convs = await rc.json();
+    if (!Array.isArray(convs) || !convs.length) return res.status(200).json({ items: [] });
+
+    // Mensajes recientes del negocio (paginado: Supabase entrega máx. 1000 filas por consulta)
+    const leerMsgs = async (conEstado) => {
+      const cols = 'conversacion_id,rol,created_at' + (conEstado ? ',wa_estado,wa_estado_at' : '');
+      const out = [];
+      for (let page = 0; page < 4; page++) {
+        const r = await fetch(
+          `${SUPABASE_URL}/rest/v1/mensajes?cliente_id=eq.${cliente_id}&created_at=gte.${desde}&order=created_at.desc&select=${cols}&offset=${page * 1000}&limit=1000`,
+          { headers: sh }
+        );
+        if (!r.ok) { if (conEstado && page === 0) return null; break; }
+        const d = await r.json();
+        out.push(...d);
+        if (d.length < 1000) break;
+      }
+      return out;
+    };
+    const msgs = (await leerMsgs(true)) || (await leerMsgs(false)) || [];
+
+    const ultimo = {};      // conv_id → último mensaje (cualquier rol)
+    const ultimoIn = {};    // conv_id → último mensaje del contacto
+    for (const m of msgs) { // vienen de más nuevo a más viejo
+      if (!ultimo[m.conversacion_id]) ultimo[m.conversacion_id] = m;
+      if (m.rol === 'usuario' && !ultimoIn[m.conversacion_id]) ultimoIn[m.conversacion_id] = m;
+    }
+
+    // Leads ya ganados o perdidos no se proponen
+    const excluidos = new Set();
+    try {
+      const rl = await fetch(`${SUPABASE_URL}/rest/v1/leads?cliente_id=eq.${cliente_id}&estado=in.(agendado,perdido)&select=canal,canal_user_id&limit=1000`, { headers: sh });
+      const ld = await rl.json();
+      if (Array.isArray(ld)) ld.forEach(l => excluidos.add(`${l.canal}|${l.canal_user_id}`));
+    } catch (_) {}
+
+    const H = 36e5;
+    const items = [];
+    for (const c of convs) {
+      if (excluidos.has(`${c.canal}|${c.canal_user_id}`)) continue;
+      const m = ultimo[c.id];
+      if (!m) continue;
+      const edad = ahoraMs - new Date(m.created_at).getTime();
+      let motivo = null, prioridad = 9;
+      if (m.rol === 'usuario') {
+        if (edad > 0.5 * H) { motivo = 'sin_responder'; prioridad = 1; }
+      } else if (m.wa_estado === 'fallido') {
+        motivo = 'fallido'; prioridad = 2;
+      } else if (edad > 24 * H) {
+        if (m.wa_estado === 'leido')          { motivo = 'leido_sin_respuesta'; prioridad = 3; }
+        else if (m.wa_estado === 'entregado') { motivo = 'no_leido'; prioridad = 4; }
+        else                                  { motivo = 'se_enfrio'; prioridad = 5; }
+      }
+      if (!motivo) continue;
+      const vIn = ultimoIn[c.id]?.created_at || null;
+      items.push({
+        conversacion_id: c.id, canal: c.canal, motivo, prioridad,
+        desde: m.created_at,
+        ventana_abierta: c.canal === 'whatsapp' ? infoVentana(vIn).abierta : null
+      });
+    }
+    items.sort((a, b) => a.prioridad - b.prioridad || (a.desde < b.desde ? 1 : -1));
+    return res.status(200).json({ items });
+  }
+
   // ── GET ?action=wa-plantillas — plantillas aprobadas de la cuenta de WhatsApp ─
   if (req.method === 'GET' && req.query.action === 'wa-plantillas') {
     const rk = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=canales_meta&limit=1`, { headers: sh });

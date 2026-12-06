@@ -56,3 +56,37 @@ botones de respuesta rápida. Las que tienen imagen/video/documento en el encabe
 
 Ojo: las plantillas de Marketing tienen costo por mensaje en Meta y Meta puede no entregarlas si el contacto
 ya recibió muchas de marketing (error 131049); el panel muestra ese motivo si pasa.
+
+## Por retomar (seguimiento de prospectos)
+
+En **Mensajes → Conversaciones** hay un filtro nuevo, **Por retomar**, con un contador rojo. Muestra las
+conversaciones de los últimos 45 días a las que conviene volver, ordenadas por urgencia:
+
+| Motivo | Cuándo aparece |
+| --- | --- |
+| Te escribió y no le respondiste | El último mensaje es del contacto y pasaron más de 30 min |
+| Tu mensaje no le llegó | Tu último mensaje de WhatsApp quedó como fallido |
+| Leyó y no respondió | Tu último mensaje está leído hace más de 24 h |
+| Le llegó, aún no lo lee | Tu último mensaje está entregado hace más de 24 h |
+| Conversación se enfrió | El último mensaje fue tuyo o del bot hace más de 24 h (mensajes sin ticks, como los del bot) |
+
+No aparecen las conversaciones cerradas ni los leads que ya marcaste como agendados o perdidos.
+
+El botón **Retomar** abre la conversación y:
+- si pasaron las 24 h, abre directo **Enviar plantilla** (usa la de seguimiento de abajo);
+- si todavía puedes escribir libremente, deja un texto de seguimiento listo en el cuadro para que lo edites.
+
+Cuando le escribes, la conversación sale de la lista.
+
+### Plantilla de seguimiento sugerida
+
+Créala igual que la de presentación (Marketing, Español), con nombre `seguimiento_attempo`:
+
+> Hola {{1}}, te escribo de nuevo por lo de attempo 🙂 ¿Alcanzaste a verlo? Si te sirve, te muestro en
+> 10 minutos cómo quedaría tu agenda online con recordatorios automáticos. ¿Qué día te acomoda?
+
+Botones de respuesta rápida: **"Sí, agendemos"** y **"Más adelante"**. Si el contacto toca cualquiera, se
+abren otras 24 h para que le escribas normal (y verás su respuesta en la bandeja).
+
+Consejo: no mandes más de una plantilla de seguimiento por semana al mismo contacto. Meta baja la calidad
+del número si muchos bloquean o reportan, y entonces limita los envíos.

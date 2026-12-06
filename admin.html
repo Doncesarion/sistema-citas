@@ -1010,6 +1010,9 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
 [data-theme=dark] .bwa-ventana{background:rgba(245,166,35,.12);border-color:rgba(245,166,35,.35);color:#f5c26b}
 [data-theme=dark] .bwa-ventana.ok{background:rgba(52,199,89,.1);border-color:rgba(52,199,89,.3);color:#7fd99a}
 [data-theme=dark] .bwa-err{background:rgba(229,72,77,.12);border-color:rgba(229,72,77,.35);color:#ff8a8a}
+.bret-motivo{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:600;border-radius:6px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bret-btn{flex-shrink:0;font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:6px;border:1px solid var(--a,#6c5ce4);background:none;color:var(--a,#6c5ce4);cursor:pointer}
+.bret-btn:hover{background:var(--a,#6c5ce4);color:#fff}
 .bwa-tpl{border:1px solid var(--b1);border-radius:10px;padding:10px 12px;cursor:pointer;margin-bottom:8px;transition:background .12s}
 .bwa-tpl:hover,.bwa-tpl.sel{background:var(--adim)}
 .bwa-tpl.sel{border-color:var(--a,#6c5ce4)}
@@ -3430,6 +3433,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
           <button class="bsfilt on" id="bsfilt-todos"   onclick="filtrarBandejaEstado('todos',this)">Todos</button>
           <button class="bsfilt"    id="bsfilt-sinleer" onclick="filtrarBandejaEstado('sinleer',this)">Sin leer</button>
           <button class="bsfilt"    id="bsfilt-pausado" onclick="filtrarBandejaEstado('pausado',this)">Bot pausado<span id="bsfilt-pausado-n" style="display:none;margin-left:4px;background:#f97316;color:#fff;font-size:9px;font-weight:700;border-radius:8px;padding:0 4px;line-height:14px;vertical-align:middle"></span></button>
+          <button class="bsfilt"    id="bsfilt-retomar" onclick="filtrarBandejaEstado('retomar',this)" title="Conversaciones a las que conviene hacer seguimiento">Por retomar<span id="bsfilt-retomar-n" style="display:none;margin-left:4px;background:#e5484d;color:#fff;font-size:9px;font-weight:700;border-radius:8px;padding:0 4px;line-height:14px;vertical-align:middle"></span></button>
         </div>
       </div>
       <div class="breporte" id="breporte"></div>
@@ -17347,6 +17351,7 @@ async function cargarConversaciones() {
     _bConvs = await r.json();
     renderListaBandeja();
     actualizarBadgeNav();
+    cargarPorRetomar();
     if (_bConvActual) {
       // Sincronizar datos del chat abierto si cambiaron (nombre, foto)
       const fresh = _bConvs.find(c => c.id === _bConvActual.id);
@@ -17378,6 +17383,72 @@ async function cargarConversaciones() {
   }
 }
 
+// ── Por retomar (seguimiento comercial) ───────────────────────────────────────
+let _bRetomar = { map: {}, at: 0, cargando: false };
+const _RETOMAR_TXT = {
+  sin_responder:       ['Te escribió y no le respondiste', '#b42318', '#fee4e2'],
+  fallido:             ['Tu mensaje no le llegó',          '#b42318', '#fee4e2'],
+  leido_sin_respuesta: ['Leyó y no respondió',            '#1d4ed8', '#dbeafe'],
+  no_leido:            ['Le llegó, aún no lo lee',        '#7a5200', '#fff4d6'],
+  se_enfrio:           ['Conversación se enfrió',         '#475467', '#eef0f3'],
+};
+
+async function cargarPorRetomar(force = false) {
+  if (_bRetomar.cargando || (!force && Date.now() - _bRetomar.at < 120000)) return;
+  _bRetomar.cargando = true;
+  try {
+    const r = await fetch('/api/bandeja?action=por-retomar', { headers: _bandejaH() });
+    if (!r.ok) return;
+    const d = await r.json();
+    const map = {};
+    (d.items || []).forEach(it => { map[it.conversacion_id] = it; });
+    _bRetomar = { map, at: Date.now(), cargando: false };
+    const n = document.getElementById('bsfilt-retomar-n');
+    const total = (d.items || []).length;
+    if (n) { n.textContent = total > 99 ? '99+' : total; n.style.display = total ? 'inline-block' : 'none'; }
+    if (_bFiltroEstado === 'retomar') renderListaBandeja();
+  } catch (_) {
+  } finally { _bRetomar.cargando = false; }
+}
+
+function _quitarDeRetomar(id) {
+  if (!id || !_bRetomar.map[id]) return;
+  delete _bRetomar.map[id];
+  const n = document.getElementById('bsfilt-retomar-n');
+  const total = Object.keys(_bRetomar.map).length;
+  if (n) { n.textContent = total; n.style.display = total ? 'inline-block' : 'none'; }
+  renderListaBandeja();
+}
+
+function _retomarDeItem(item) {
+  if (!item.isGroup) return _bRetomar.map[item.id] || null;
+  return item.grupo.map(c => _bRetomar.map[c.id]).filter(Boolean).sort((a, b) => a.prioridad - b.prioridad)[0] || null;
+}
+
+function _retomarHtml(r) {
+  const [txt, color, bg] = _RETOMAR_TXT[r.motivo] || ['Retomar', '#475467', '#eef0f3'];
+  const btn = r.motivo === 'sin_responder' ? 'Responder' : 'Retomar';
+  return `<span class="bret-motivo" style="color:${color};background:${bg}">${txt}</span><span style="flex:1"></span>` +
+    `<button class="bret-btn" onclick="event.stopPropagation();retomarConversacion('${r.conversacion_id}')">${btn}</button>`;
+}
+
+// Abre la conversación y, si WhatsApp ya no permite texto libre, ofrece directamente una plantilla.
+window.retomarConversacion = async function(id) {
+  await abrirConversacion(id);
+  const r = _bRetomar.map[id];
+  const v = _bWaVentana;
+  if (_bConvActual?.canal === 'whatsapp' && v && !v.abierta) { abrirPlantillasWa(); return; }
+  const input = document.getElementById('binput');
+  if (input) {
+    if (!input.value && r && r.motivo !== 'sin_responder') {
+      const nombre = (_bConvActual?.canal_user_name || '').split(' ')[0];
+      input.value = `Hola${nombre ? ' ' + nombre : ''}, ¿pudiste revisar lo que te comenté? Si quieres lo vemos en una llamada corta, dime qué día te acomoda.`;
+      autoResizeBinput?.(input);
+    }
+    input.focus();
+  }
+};
+
 // ── Render lista ──────────────────────────────────────────────────────────────
 function renderListaBandeja() {
   const container = document.getElementById('blist-items');
@@ -17399,6 +17470,7 @@ function renderListaBandeja() {
     if (_bFiltroCanal  !== 'todos' && c.canal !== _bFiltroCanal) return false;
     if (_bFiltroEstado === 'sinleer' && !(c.no_leidos > 0)) return false;
     if (_bFiltroEstado === 'pausado' && !c.pausa_bot) return false;
+    if (_bFiltroEstado === 'retomar' && !_bRetomar.map[c.id]) return false;
     if (q) {
       const nombre = (c.canal_user_name || '').toLowerCase();
       if (!nombre.includes(q)) return false;
@@ -17411,7 +17483,9 @@ function renderListaBandeja() {
     const _epCta = `<button onclick="sv('bandeja',document.getElementById('ntab-bandeja'));setTimeout(()=>showBandejaTab('canales',document.getElementById('bsectab-canales')),150)" style="margin-top:12px;padding:7px 18px;background:var(--a);color:#fff;border:none;border-radius:var(--r);font-size:12px;font-weight:600;cursor:pointer;display:inline-block">Conectar canal →</button>`;
     const _epDefault = `<div style="font-size:13px;font-weight:500;color:var(--t2);margin-bottom:4px">Aún no hay conversaciones</div><div style="font-size:12px;color:var(--t3)">${_epPerms.soloWA ? 'Los mensajes de WhatsApp aparecerán aquí.' : 'Los mensajes de WhatsApp, Instagram y Messenger aparecerán aquí.'}</div>${_epCta}`;
     container.innerHTML = '<div class="blist-empty" style="padding:32px 16px;text-align:center">' +
-      (q || _bFiltroCanal !== 'todos' ? 'Sin resultados' : _epDefault) +
+      (_bFiltroEstado === 'retomar' && !q
+        ? '<div style="font-size:13px;font-weight:500;color:var(--t2);margin-bottom:4px">Nada por retomar 🎉</div><div style="font-size:12px;color:var(--t3)">Aquí aparecen quienes te escribieron sin respuesta, mensajes que no llegaron y conversaciones que se enfriaron.</div>'
+        : q || _bFiltroCanal !== 'todos' ? 'Sin resultados' : _epDefault) +
       '</div>';
     return;
   }
@@ -17445,6 +17519,11 @@ function renderListaBandeja() {
     }
   }
   items.sort((a, b) => (b.ultimoAt || '') > (a.ultimoAt || '') ? 1 : -1);
+  if (_bFiltroEstado === 'retomar') {
+    // Más urgentes primero (sin responder → no llegó → leído sin respuesta → …)
+    items.forEach(it => { it.retomar = _retomarDeItem(it); });
+    items.sort((a, b) => (a.retomar?.prioridad || 9) - (b.retomar?.prioridad || 9));
+  }
 
   container.innerHTML = items.map(item => {
     const isActive = item.isGroup
@@ -17478,7 +17557,7 @@ function renderListaBandeja() {
             <div class="bitem-canal-btns">${canalBtns}</div>
           </div>
           <div class="bitem-row2">
-            <span class="bitem-preview">${escH(_previewMsg(item.ultimoMensaje || ''))}</span>
+            ${item.retomar ? _retomarHtml(item.retomar) : `<span class="bitem-preview">${escH(_previewMsg(item.ultimoMensaje || ''))}</span>`}
             <span class="bitem-time" style="flex-shrink:0">${tiempo}</span>${totalUnread}
           </div>
         </div>
@@ -17503,7 +17582,7 @@ function renderListaBandeja() {
           <span class="bitem-time">${tiempo}</span>
         </div>
         <div class="bitem-row2">
-          <span class="bitem-preview">${escH(item.ultimoMensaje || '')}</span>
+          ${item.retomar ? _retomarHtml(item.retomar) : `<span class="bitem-preview">${escH(item.ultimoMensaje || '')}</span>`}
           ${pausaBadge}${unread}
         </div>
       </div>
@@ -17829,6 +17908,7 @@ window.enviarPlantillaWa = async function() {
     if (!r.ok) { toast('No se envió: ' + (d.error || r.status), 5000); btn.disabled = false; return; }
     cerrarPlantillasWa();
     toast('Plantilla enviada', 2500);
+    _quitarDeRetomar(_bConvActual.id);
     _bMsgs.push({ rol: 'admin', contenido: d.contenido, created_at: d.created_at, wa_estado: d.wa_estado, wa_plantilla: plantilla.nombre });
     renderHilo();
     cargarMensajesHilo(_bConvActual.id, true);
@@ -18612,6 +18692,7 @@ window.enviarRespuestaBandeja = async function() {
       optimista._enviando = false;
       optimista.wa_estado = d.wa_estado || null;
       renderHilo(true);
+      _quitarDeRetomar(_bConvActual?.id);
     }
   } catch (e) {
     toast('Error de red al enviar', 3000);
@@ -18639,6 +18720,7 @@ window.filtrarBandejaEstado = function(estado, btn) {
   document.querySelectorAll('.bsfilt').forEach(b => b.classList.remove('on'));
   if (btn) btn.classList.add('on');
   renderListaBandeja();
+  if (estado === 'retomar') cargarPorRetomar(true);
 };
 
 // ── Poll automático ───────────────────────────────────────────────────────────
