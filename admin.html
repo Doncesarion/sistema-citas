@@ -17789,7 +17789,7 @@ function renderHilo(silent = false) {
         </div>
       </div>`;
     } else {
-      const waTick = (canal === 'whatsapp' && (m.rol === 'admin' || m.rol === 'bot')) ? _waTick(m.wa_estado) : '';
+      const waTick = (['whatsapp','messenger','instagram'].includes(canal) && (m.rol === 'admin' || m.rol === 'bot')) ? _waTick(m.wa_estado) : '';
       html += `<div class="bmsg-wrap ${m.rol}">
         <div class="bmsg-rolabel">${rolLabel}</div>
         <div class="bmsg">${_fmtMsg(m.contenido, canal)}</div>

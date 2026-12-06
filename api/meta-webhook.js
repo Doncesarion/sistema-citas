@@ -394,25 +394,44 @@ export default async function handler(req, res) {
     } else {
       mensaje = msg.text.body;
     }
-  } else if (body.object === 'page') {
+  } else if (body.object === 'page' || body.object === 'instagram') {
     const messaging = body.entry?.[0]?.messaging?.[0];
+    const isIg = body.object === 'instagram';
+    // Delivery receipts: actualizar wa_estado en mensajes por mid
+    if (messaging?.delivery?.mids?.length) {
+      const SHm = { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+      await Promise.all(messaging.delivery.mids.map(mid =>
+        fetch(`${SUPABASE_URL}/rest/v1/mensajes?wamid=eq.${encodeURIComponent(mid)}`, {
+          method: 'PATCH', headers: SHm, body: JSON.stringify({ wa_estado: 'entregada' })
+        }).catch(() => {})
+      ));
+      return res.status(200).end();
+    }
+    // Read receipts: marcar como leídos todos los mensajes enviados antes del watermark
+    if (messaging?.read?.watermark) {
+      const SHm = { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+      const wm = new Date(messaging.read.watermark).toISOString();
+      const senderPage = body.entry?.[0]?.id;
+      // Buscar conversación por canal_user_id (quien leyó) para acotar el update
+      const rConv = await fetch(
+        `${SUPABASE_URL}/rest/v1/conversaciones?canal_user_id=eq.${encodeURIComponent(messaging.sender.id)}&canal=eq.${isIg?'instagram':'messenger'}&select=id&limit=1`,
+        { headers: SHm }
+      ).then(r => r.json()).catch(() => []);
+      const convId = rConv?.[0]?.id;
+      if (convId) {
+        await fetch(`${SUPABASE_URL}/rest/v1/mensajes?conversacion_id=eq.${convId}&rol=in.(admin,bot)&created_at=lte.${wm}&wa_estado=in.(enviada,entregada)`, {
+          method: 'PATCH', headers: SHm, body: JSON.stringify({ wa_estado: 'leida' })
+        }).catch(() => {});
+      }
+      return res.status(200).end();
+    }
     if (!messaging?.message?.text) return res.status(200).end();
     if (messaging.message.is_echo) return res.status(200).end();
-    canal           = 'messenger';
+    canal           = isIg ? 'instagram' : 'messenger';
     canal_user_id   = messaging.sender.id;
     canal_user_name = canal_user_id;
     mensaje         = messaging.message.text;
-    channelKey      = 'fb_page_id';
-    channelValue    = body.entry?.[0]?.id;
-  } else if (body.object === 'instagram') {
-    const messaging = body.entry?.[0]?.messaging?.[0];
-    if (!messaging?.message?.text) return res.status(200).end();
-    if (messaging.message.is_echo) return res.status(200).end();
-    canal           = 'instagram';
-    canal_user_id   = messaging.sender.id;
-    canal_user_name = canal_user_id;
-    mensaje         = messaging.message.text;
-    channelKey      = 'ig_account_id';
+    channelKey      = isIg ? 'ig_account_id' : 'fb_page_id';
     channelValue    = body.entry?.[0]?.id;
   } else {
     return res.status(200).end();

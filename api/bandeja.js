@@ -359,9 +359,11 @@ export default async function handler(req, res) {
             : `Error al enviar al canal: ${metaMsg}`;
           return res.status(502).json({ error: userMsg, detalle: errTxt, metaCode });
         }
-        if (canal === 'whatsapp') {
-          try { const d = await metaRes.json(); wamidEnviado = d?.messages?.[0]?.id || null; } catch(_) {}
-        }
+        try {
+          const d = await metaRes.json();
+          if (canal === 'whatsapp') wamidEnviado = d?.messages?.[0]?.id || null;
+          else wamidEnviado = d?.message_id || null;
+        } catch(_) {}
         incUso(process.env.SUPABASE_SERVICE_KEY, cliente_id, 'mensajes_wa_agente');
       } catch (e) {
         return res.status(502).json({ error: 'Error de red: ' + e.message });
