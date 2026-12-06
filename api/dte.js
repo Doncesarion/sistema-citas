@@ -379,12 +379,10 @@ export default async function handler(req, res) {
     // ── GET attempo_config — estado DTE de ATTEMPO SPA (superadmin) ──────────
     if (req.method === 'GET' && action === 'attempo_config') {
       if (!verifySaToken(req)) return res.status(401).json({ error: 'No autorizado' });
-      // Buscar cualquier config — debug para ver qué hay
-      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?select=cliente_id,rut,razon_social,ambiente&limit=10`, { headers: sh });
+      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?select=cliente_id,rut,razon_social,ambiente&limit=20`, { headers: sh });
       const todos = await cfgR.json().catch(() => []);
-      console.log('dte_config registros:', JSON.stringify(todos));
-      const cfg = Array.isArray(todos) ? (todos.find(c => c.rut && c.rut.replace(/[.\-]/g,'').includes('78442211')) || todos[0]) : null;
-      if (!cfg) return res.status(200).json({ configurado: false, debug_todos: todos });
+      const cfg = Array.isArray(todos) ? todos.find(c => c.rut && c.rut.replace(/[.\-]/g,'').includes('78442211')) : null;
+      if (!cfg) return res.status(200).json({ configurado: false });
       const attempoCid = cfg.cliente_id;
       const [cafRows, certRows] = await Promise.all([
         fetch(`${SUPABASE_URL}/rest/v1/dte_cafs?cliente_id=eq.${attempoCid}&tipo_documento=eq.33&activo=eq.true&limit=1`, { headers: sh }).then(r => r.json()).catch(() => []),
