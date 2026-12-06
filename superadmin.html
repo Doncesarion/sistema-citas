@@ -572,6 +572,48 @@
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-dte-sub">
+  <div class="modal" style="max-width:460px">
+    <div class="modal-title">Emitir factura <span style="font-size:11px;color:#9ca3af;font-weight:400;margin-left:4px">attempo → cliente</span></div>
+    <input type="hidden" id="dte-sub-cliente-id">
+    <p id="dte-sub-nombre" style="margin:0 0 16px;font-size:14px;color:var(--gray-500)"></p>
+    <div class="form-group">
+      <label class="form-label">RUT receptor</label>
+      <input class="form-input" type="text" id="dte-sub-rut" placeholder="12.345.678-9">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Razón social</label>
+      <input class="form-input" type="text" id="dte-sub-razon" placeholder="Nombre empresa o persona">
+    </div>
+    <div class="form-group">
+      <label class="form-label">Giro <span style="font-weight:400;color:var(--gray-400)">(opcional)</span></label>
+      <input class="form-input" type="text" id="dte-sub-giro" placeholder="Ej: Servicios médicos">
+    </div>
+    <div style="display:flex;gap:12px">
+      <div class="form-group" style="flex:1">
+        <label class="form-label">Monto total con IVA ($)</label>
+        <input class="form-input" type="number" id="dte-sub-monto" placeholder="Ej: 119990" min="1000">
+      </div>
+      <div class="form-group" style="flex:1">
+        <label class="form-label">Período</label>
+        <input class="form-input" type="text" id="dte-sub-periodo" placeholder="Ej: Diciembre 2026">
+      </div>
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--gray-600);margin-bottom:16px;cursor:pointer">
+      <input type="checkbox" id="dte-sub-guardar" checked style="accent-color:#6C5CE4;width:15px;height:15px">
+      Guardar RUT y razón social para este cliente
+    </label>
+    <div id="dte-sub-resultado" style="display:none;padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:14px"></div>
+    <div class="modal-btns">
+      <button class="btn btn-outline" style="flex:1" onclick="cerrarModal('modal-dte-sub')">Cerrar</button>
+      <button class="btn" id="dte-sub-btn" style="flex:2;display:flex;align-items:center;justify-content:center;gap:6px;background:#6C5CE4;color:#fff" onclick="emitirDteSuscripcion()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        Emitir factura
+      </button>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -900,6 +942,7 @@ function renderTabla(lista) {
                   <button onclick="closeSaMenus();abrirModalPago('${c.id}')">${svg('card')} Registrar pago</button>
                   <button onclick="closeSaMenus();abrirModalFlowSub('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\'") || ''}')" style="color:var(--accent)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Suscripción Flow</button>
                   <button onclick="closeSaMenus();abrirModalWpPrueba('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\'") || ''}')" style="color:#f59e0b;font-size:12px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Prueba Webpay</button>
+                  <button onclick="closeSaMenus();abrirModalDteSub('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\'") || ''}','${c.tipo_plan||''}','${c.plan||''}')" style="color:#059669;font-size:12px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Emitir factura</button>
                   <button onclick="closeSaMenus();verHistorialPagos('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\\'")||''}')">${svg('clock')} Historial pagos</button>
                   <div class="drop-sep"></div>
                   ${c.activo
@@ -2305,6 +2348,93 @@ function closeSaMenus() {
 document.addEventListener('click', e => {
   if (!e.target.closest('.sa-menu')) closeSaMenus();
 });
+
+// ── DTE Suscripción ──────────────────────────────────────────────────────────
+const PRECIOS_DTE = { inicio: 24990, pro: 44990, clinica_ia: 119990 };
+
+async function abrirModalDteSub(clienteId, nombre, tipoPlan, plan) {
+  document.getElementById('dte-sub-cliente-id').value = clienteId;
+  document.getElementById('dte-sub-nombre').textContent = nombre || '';
+  document.getElementById('dte-sub-rut').value = '';
+  document.getElementById('dte-sub-razon').value = '';
+  document.getElementById('dte-sub-giro').value = '';
+  document.getElementById('dte-sub-periodo').value = '';
+  document.getElementById('dte-sub-resultado').style.display = 'none';
+  document.getElementById('dte-sub-guardar').checked = true;
+
+  const monto = PRECIOS_DTE[tipoPlan] || null;
+  document.getElementById('dte-sub-monto').value = monto || '';
+
+  try {
+    const r = await fetch(`/api/dte?action=get_receptor&receptor_id=${clienteId}`, {
+      headers: { 'x-sa-token': getSaToken() }
+    });
+    const data = await r.json();
+    if (data?.rut)         document.getElementById('dte-sub-rut').value = data.rut;
+    if (data?.razon_social) document.getElementById('dte-sub-razon').value = data.razon_social;
+    if (data?.giro)        document.getElementById('dte-sub-giro').value = data.giro;
+  } catch(_) {}
+
+  abrirModal('modal-dte-sub');
+}
+
+async function emitirDteSuscripcion() {
+  const clienteId     = document.getElementById('dte-sub-cliente-id').value;
+  const receptor_rut  = document.getElementById('dte-sub-rut').value.trim();
+  const receptor_nombre = document.getElementById('dte-sub-razon').value.trim();
+  const giro          = document.getElementById('dte-sub-giro').value.trim();
+  const monto         = document.getElementById('dte-sub-monto').value.trim();
+  const periodo       = document.getElementById('dte-sub-periodo').value.trim();
+  const guardar       = document.getElementById('dte-sub-guardar').checked;
+  const resEl         = document.getElementById('dte-sub-resultado');
+  const btn           = document.getElementById('dte-sub-btn');
+
+  if (!receptor_rut || !receptor_nombre || !monto) {
+    resEl.style.display = 'block';
+    resEl.style.background = '#fef2f2';
+    resEl.style.color = '#dc2626';
+    resEl.textContent = 'Completa RUT, razón social y monto.';
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Emitiendo…';
+  resEl.style.display = 'none';
+
+  try {
+    if (guardar) {
+      await fetch('/api/dte?action=save_receptor', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-sa-token': getSaToken() },
+        body: JSON.stringify({ receptor_id: clienteId, rut: receptor_rut, razon_social: receptor_nombre, giro })
+      });
+    }
+
+    const r = await fetch('/api/dte?action=emitir_suscripcion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-sa-token': getSaToken() },
+      body: JSON.stringify({ receptor_rut, receptor_nombre, monto: parseInt(monto), periodo })
+    });
+    const data = await r.json();
+
+    if (!r.ok || !data.ok) {
+      throw new Error(data.error || 'Error al emitir');
+    }
+
+    resEl.style.display = 'block';
+    resEl.style.background = '#f0fdf4';
+    resEl.style.color = '#16a34a';
+    resEl.textContent = `✓ Factura N° ${data.folio} emitida al SII. TrackID: ${data.track_id}`;
+    btn.textContent = '✓ Emitida';
+  } catch(e) {
+    resEl.style.display = 'block';
+    resEl.style.background = '#fef2f2';
+    resEl.style.color = '#dc2626';
+    resEl.textContent = e.message;
+    btn.disabled = false;
+    btn.textContent = 'Emitir factura';
+  }
+}
 </script>
 </body>
 </html>

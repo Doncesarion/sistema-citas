@@ -15,6 +15,23 @@ const INTERNAL_KEY = process.env.INTERNAL_API_SECRET;
 const sh     = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
 const shJson = { ...sh, 'Content-Type': 'application/json' };
 
+// ── Auth superadmin (x-sa-token) ─────────────────────────────────────────────
+function verifySaToken(req) {
+  const token = req.headers['x-sa-token'];
+  if (!token) return false;
+  const SA_SECRET = process.env.SA_SECRET;
+  if (!SA_SECRET) return false;
+  const dot = token.lastIndexOf('.');
+  if (dot === -1) return false;
+  const payload = token.slice(0, dot);
+  const sig     = token.slice(dot + 1);
+  const expected = crypto.createHmac('sha256', SA_SECRET).update(payload).digest('hex');
+  try {
+    if (!crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expected, 'hex'))) return false;
+  } catch { return false; }
+  return Date.now() <= parseInt(payload);
+}
+
 // ── Auth helper (mismo mecanismo HMAC que el resto de las APIs) ───────────────
 function verifySessionToken(token) {
   if (!token) return null;
@@ -357,6 +374,113 @@ export default async function handler(req, res) {
       if (hasta) filter += `&fecha_emision=lte.${hasta}`;
       const r = await fetch(`${SUPABASE_URL}/rest/v1/dte_documentos?${filter}`, { headers: sh });
       return res.status(200).json(await r.json().catch(() => []));
+    }
+
+    // ── GET get_receptor — datos de facturación del cliente (superadmin) ─────
+    if (req.method === 'GET' && action === 'get_receptor') {
+      if (!verifySaToken(req)) return res.status(401).json({ error: 'No autorizado' });
+      const { receptor_id } = req.query;
+      if (!receptor_id) return res.status(400).json({ error: 'Falta receptor_id' });
+      const r = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${receptor_id}&select=datos_banco&limit=1`, { headers: sh });
+      const [cli] = await r.json().catch(() => []);
+      return res.status(200).json(cli?.datos_banco?.factura || null);
+    }
+
+    // ── POST save_receptor — guarda datos de facturación del cliente ──────────
+    if (req.method === 'POST' && action === 'save_receptor') {
+      if (!verifySaToken(req)) return res.status(401).json({ error: 'No autorizado' });
+      const { receptor_id, rut, razon_social, giro } = req.body || {};
+      if (!receptor_id) return res.status(400).json({ error: 'Falta receptor_id' });
+      const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${receptor_id}&select=datos_banco&limit=1`, { headers: sh });
+      const [cli] = await rCli.json().catch(() => []);
+      const datosBanco = cli?.datos_banco || {};
+      datosBanco.factura = { rut: rut || '', razon_social: razon_social || '', giro: giro || '' };
+      const p = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${receptor_id}`, {
+        method: 'PATCH', headers: { ...shJson, Prefer: 'return=minimal' },
+        body: JSON.stringify({ datos_banco: datosBanco })
+      });
+      return res.status(p.ok ? 200 : 500).json({ ok: p.ok });
+    }
+
+    // ── POST emitir_suscripcion — factura desde ATTEMPO SPA a un cliente ──────
+    if (req.method === 'POST' && action === 'emitir_suscripcion') {
+      if (!verifySaToken(req)) return res.status(401).json({ error: 'No autorizado' });
+      const { receptor_rut, receptor_nombre, monto, periodo } = req.body || {};
+      if (!receptor_rut || !receptor_nombre || !monto) {
+        return res.status(400).json({ error: 'Faltan receptor_rut, receptor_nombre y monto' });
+      }
+      const montoNum = Math.round(parseInt(monto));
+      if (!montoNum || montoNum < 100) return res.status(400).json({ error: 'Monto inválido' });
+
+      // Cargar config DTE de ATTEMPO SPA (buscar por RUT parcial para tolerar formato)
+      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=ilike.*78442211*&limit=1`, { headers: sh });
+      const [cfg] = await cfgR.json().catch(() => []);
+      if (!cfg) return res.status(400).json({ error: 'No hay configuración DTE de ATTEMPO SPA. Configúrala en Facturación.' });
+      if (!cfg.fecha_resolucion || cfg.numero_resolucion === null || cfg.numero_resolucion === undefined) {
+        return res.status(400).json({ error: 'Falta resolución SII en configuración ATTEMPO SPA.' });
+      }
+      const attempoCid = cfg.cliente_id;
+
+      const cafR = await fetch(`${SUPABASE_URL}/rest/v1/dte_cafs?cliente_id=eq.${attempoCid}&tipo_documento=eq.33&activo=eq.true&limit=1`, { headers: sh });
+      const [caf] = await cafR.json().catch(() => []);
+      if (!caf) return res.status(400).json({ error: 'No hay CAF tipo 33 activo para ATTEMPO SPA.' });
+      if (caf.folio_siguiente > caf.folio_hasta) return res.status(400).json({ error: 'CAF de ATTEMPO SPA agotado. Solicita nuevo CAF al SII.' });
+
+      const certR = await fetch(`${SUPABASE_URL}/rest/v1/dte_certificados?cliente_id=eq.${attempoCid}&activo=eq.true&order=created_at.desc&limit=1`, { headers: sh });
+      const [cert] = await certR.json().catch(() => []);
+      if (!cert) return res.status(400).json({ error: 'No hay certificado digital para ATTEMPO SPA.' });
+
+      const p12Res = await fetch(`${SUPABASE_URL}/storage/v1/object/dte-certs/${cert.storage_path}`, { headers: sh });
+      if (!p12Res.ok) return res.status(500).json({ error: 'No se pudo cargar el certificado digital' });
+      const p12Buffer = Buffer.from(await p12Res.arrayBuffer());
+
+      const password = decryptPassword(cert.password_enc);
+      const { privateKeyPem, certPem } = loadP12(p12Buffer, password);
+      const { clavePrivadaPem } = parseCaf(caf.xml_caf);
+
+      const neto     = Math.round(montoNum / 1.19);
+      const iva      = montoNum - neto;
+      const descItem = periodo ? `Suscripción attempo — ${periodo}` : 'Suscripción attempo';
+      const docItems = [{ descripcion: descItem, cantidad: 1, precio_unitario: neto, total_linea: neto }];
+      const folio    = caf.folio_siguiente;
+      const fechaHoy = new Date().toISOString().slice(0, 10);
+
+      const docObj = {
+        tipo_documento: 33, folio, fecha_emision: fechaHoy,
+        receptor_rut, receptor_nombre,
+        medio_pago: 'EF',
+        items: docItems, neto, iva, exento: 0, total: montoNum,
+      };
+      const empresa = {
+        rut: cfg.rut, razon_social: cfg.razon_social, giro: cfg.giro || 'Servicios de software',
+        direccion: cfg.direccion || 'Tocornal 252', comuna: cfg.comuna || 'Puente Alto',
+        region: cfg.region || 'Metropolitana', email: cfg.email || '',
+        acteco: cfg.acteco || '6209', fecha_resolucion: cfg.fecha_resolucion,
+        numero_resolucion: cfg.numero_resolucion, ambiente: cfg.ambiente || 'produccion',
+      };
+
+      const dteXml    = buildDteXml(docObj, empresa);
+      const dteFirmado = signDte(dteXml, privateKeyPem, certPem, caf.xml_caf, clavePrivadaPem, {
+        tipoDoc: 33, rutEmisor: cfg.rut, folio, fechaEmision: fechaHoy,
+        rutReceptor: receptor_rut, montoTotal: montoNum,
+      });
+      const envioDte = wrapEnvioDte(dteFirmado, empresa, { privateKeyPem, certPem, rutFirmante: cert.rut_firmante });
+      const { trackId } = await sendToSii(envioDte, empresa, cert.rut_firmante, privateKeyPem, certPem);
+
+      await fetch(`${SUPABASE_URL}/rest/v1/dte_cafs?id=eq.${caf.id}&cliente_id=eq.${attempoCid}`, {
+        method: 'PATCH', headers: shJson,
+        body: JSON.stringify({ folio_siguiente: folio + 1, updated_at: new Date().toISOString() })
+      });
+      await fetch(`${SUPABASE_URL}/rest/v1/dte_documentos`, {
+        method: 'POST', headers: { ...shJson, Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          cliente_id: attempoCid, cita_id: null, tipo_documento: 33, folio,
+          receptor_rut, receptor_nombre, total: montoNum, items: docItems,
+          track_id_sii: String(trackId), estado: 'emitido', fecha_emision: fechaHoy,
+        })
+      });
+
+      return res.status(200).json({ ok: true, folio, track_id: trackId });
     }
 
     return res.status(404).json({ error: 'Acción no reconocida' });
