@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { verificarTokenPago, montoPlanConIva, PRECIOS_PLAN } from '../lib/trial.js';
 import { loadP12, parseCaf, buildDteXml, signDte, wrapEnvioDte, sendToSii } from '../lib/dte.js';
 
 const SUPABASE_URL    = 'https://xztqawulvrtjvtfixofy.supabase.co';
@@ -411,7 +412,15 @@ async function handleSubPayment(req, res, clienteIdOverride = null) {
   const tipoPlanKey = (req.body?.tipo_plan || 'inicio').toLowerCase().replace(/ /g,'_');
   const montoDefault = (PRECIOS[tipoPlanKey] || PRECIOS.inicio)[plan] || 24990;
   const montoReq = req.body.monto ? parseInt(req.body.monto) : null;
-  const monto = (montoReq && montoReq > 0) ? montoReq : montoDefault;
+  // Si el propio cliente paga (renovar / prueba vencida), el monto lo fija el servidor:
+  // nunca se confía en el monto que manda el navegador. El superadmin sí puede fijar uno.
+  let monto;
+  if (clienteIdOverride) {
+    if (!PRECIOS_PLAN[tipoPlanKey]) return res.status(400).json({ error: 'Tipo de plan inválido' });
+    monto = montoPlanConIva(tipoPlanKey, plan);
+  } else {
+    monto = (montoReq && montoReq > 0) ? montoReq : montoDefault;
+  }
   const tipo_plan = req.body?.tipo_plan || '';
 
   const appToken = process.env.MP_ACCESS_TOKEN;
@@ -1487,8 +1496,11 @@ async function confirmMPSubPayment(paymentId, extRef) {
   const parts = extRef.split('-');
   if (parts.length < 4) { console.error('mp_sub_confirm: extRef inválido', extRef); return; }
   // cid es un UUID (5 partes separadas por guión), reconstruir
-  const plan      = parts[parts.length - 1]; // último
-  const tipo_plan = parts[parts.length - 2]; // penúltimo
+  // handleSubPayment arma "SUB-{cid}-{plan}-{tipo_plan}" (plan = penúltimo).
+  // Se acepta también el orden inverso por compatibilidad.
+  const _ult = parts[parts.length - 1], _pen = parts[parts.length - 2];
+  const plan      = ['mensual','anual'].includes(_pen) ? _pen : _ult;
+  const tipo_plan = ['mensual','anual'].includes(_pen) ? _ult : _pen;
   const cid       = parts.slice(1, parts.length - 2).join('-');
   if (!['mensual','anual'].includes(plan)) { console.error('mp_sub_confirm: plan inválido', plan); return; }
 
@@ -1812,6 +1824,13 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'No autorizado' });
     }
     return handleSubPayment(req, res);
+  }
+
+  // — Pago del plan con la prueba vencida (sin sesión, con token de pago firmado) —
+  if (req.body?.tipo === 'renovar_trial') {
+    const cid = verificarTokenPago(req.body.t);
+    if (!cid) return res.status(401).json({ error: 'El link de pago expiró. Inicia sesión de nuevo para generar otro.' });
+    return handleSubPayment(req, res, cid);
   }
 
   // — Auto-renovación (admin renueva su propio plan desde "Gestionar plan") —

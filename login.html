@@ -445,7 +445,7 @@ function loginSubmit() {
       document.getElementById('btn-text').style.display = 'block';
       document.getElementById('spinner').style.display  = 'none';
       document.getElementById('btn-login').disabled = false;
-      window.location.href = '/trial-expirada';
+      window.location.href = data.pago_token ? '/trial-expirada#t=' + encodeURIComponent(data.pago_token) : '/trial-expirada';
       return;
     }
     if (data.ok) {

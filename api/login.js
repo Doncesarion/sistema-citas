@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { promisify } from 'util';
+import { firmarTokenPago } from '../lib/trial.js';
 
 const scryptAsync = promisify(crypto.scrypt);
 
@@ -225,7 +226,8 @@ export default async function handler(req, res) {
       } catch(_) {}
 
       if (plan === 'demo' && fecha_expiracion && fecha_expiracion < new Date().toISOString().split('T')[0]) {
-        res.setHeader('Content-Type','text/html'); return res.send(_oauthErrPage('trial_expirado','/trial-expirada'));
+        const _pt = firmarTokenPago(cliente_id);
+        res.setHeader('Content-Type','text/html'); return res.send(_oauthErrPage('trial_expirado', _pt ? `/trial-expirada#t=${_pt}` : '/trial-expirada'));
       }
 
       const expires = Date.now() + 24 * 60 * 60 * 1000;
@@ -677,7 +679,7 @@ export default async function handler(req, res) {
     if (plan === 'demo' && fecha_expiracion) {
       const today = new Date().toISOString().split('T')[0];
       if (fecha_expiracion < today) {
-        return res.status(403).json({ ok: false, trial_expired: true, error: 'Tu período de prueba de 12 días ha terminado.' });
+        return res.status(403).json({ ok: false, trial_expired: true, pago_token: firmarTokenPago(u.cliente_id), error: 'Tu período de prueba de 14 días ha terminado.' });
       }
     }
 

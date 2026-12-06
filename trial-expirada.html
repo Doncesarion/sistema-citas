@@ -34,7 +34,7 @@
       background: #fff;
       border-radius: 20px;
       padding: 48px 40px;
-      max-width: 440px;
+      max-width: 460px;
       width: 100%;
       text-align: center;
       box-shadow: 0 8px 40px rgba(108, 92, 228, 0.14), 0 1px 4px rgba(108, 92, 228, 0.06);
@@ -127,6 +127,26 @@
       color: var(--muted);
     }
     .footer a { color: var(--purple); text-decoration: none; }
+    .periodo { display:flex; background:#F1EFFC; border-radius:10px; padding:4px; margin-bottom:14px; }
+    .periodo button { flex:1; border:none; background:transparent; padding:9px; border-radius:8px; font-family:inherit; font-size:13px; font-weight:600; color:var(--muted); cursor:pointer; }
+    .periodo button.on { background:#fff; color:var(--ink); box-shadow:0 1px 4px rgba(22,20,58,.08); }
+    .periodo small { color:#16A34A; font-weight:600; }
+    .planes { display:flex; flex-direction:column; gap:10px; margin-bottom:16px; text-align:left; }
+    .plan { border:1.5px solid #E7E4F5; border-radius:12px; padding:13px 15px; cursor:pointer; display:flex; align-items:center; gap:12px; transition:border-color .15s, background .15s; }
+    .plan.on { border-color:var(--purple); background:rgba(108,92,228,.05); }
+    .plan .radio { width:18px; height:18px; border-radius:50%; border:2px solid #CFC9EA; flex-shrink:0; }
+    .plan.on .radio { border:5px solid var(--purple); }
+    .plan .info { flex:1; }
+    .plan .nom { font-size:15px; font-weight:700; color:var(--ink); }
+    .plan .sub { font-size:12px; color:var(--muted); margin-top:2px; }
+    .plan .precio { font-size:15px; font-weight:700; color:var(--ink); text-align:right; white-space:nowrap; }
+    .plan .precio span { display:block; font-size:11px; font-weight:500; color:var(--muted); }
+    .btn-pagar { width:100%; border:none; cursor:pointer; background:linear-gradient(135deg, var(--purple), var(--purple-dark)); color:#fff; padding:15px; border-radius:12px; font-family:inherit; font-size:15px; font-weight:600; margin-bottom:8px; }
+    .btn-pagar:disabled { opacity:.6; cursor:wait; }
+    .total { font-size:12px; color:var(--muted); margin-bottom:22px; }
+    .err { display:none; background:#FEF2F2; color:#B91C1C; border-radius:10px; padding:10px 12px; font-size:13px; margin-bottom:14px; }
+    .ayuda { font-size:13px; color:var(--muted); margin:0 0 12px; }
+    #con-token, #sin-token { display:none; }
   </style>
 </head>
 <body>
@@ -145,11 +165,28 @@
       </svg>
     </div>
 
-    <h1>Tu prueba gratuita<br>ha terminado</h1>
-    <p class="desc">
-      Los 14 días de prueba de tu cuenta attempo han finalizado.<br>
-      Contáctanos para activar tu plan y seguir gestionando tus citas sin interrupciones.
+    <h1 id="titulo">Tu prueba gratuita<br>ha terminado</h1>
+    <p class="desc" id="desc">
+      Tu cuenta y todo lo que configuraste siguen guardados.<br>
+      Elige tu plan y vuelves a usar attempo al instante.
     </p>
+
+    <div id="con-token">
+      <div class="err" id="err"></div>
+      <div class="periodo">
+        <button type="button" id="per-mensual" onclick="setPeriodo('mensual')">Mensual</button>
+        <button type="button" id="per-anual" onclick="setPeriodo('anual')">Anual <small>ahorra 20%</small></button>
+      </div>
+      <div class="planes" id="planes"></div>
+      <button class="btn-pagar" id="btn-pagar" onclick="pagar()">Pagar y activar</button>
+      <p class="total" id="total"></p>
+      <p class="ayuda">¿Dudas antes de pagar?</p>
+    </div>
+
+    <div id="sin-token">
+      <a class="btn-email" href="/login" style="margin-bottom:12px">Inicia sesión para elegir tu plan</a>
+      <p class="ayuda">o escríbenos y te ayudamos:</p>
+    </div>
 
     <a class="btn-wa" href="https://wa.me/56957285407?text=Hola%2C%20quiero%20contratar%20un%20plan%20de%20attempo" target="_blank" rel="noopener">
       <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="#fff">
@@ -174,5 +211,61 @@
     </div>
 
   </div>
+  <script>
+    // Precios netos (sin IVA). Deben coincidir con lib/trial.js y admin.html.
+    var PLANES = [
+      { key: 'inicio',     nom: 'Inicio',   sub: 'Agenda, cobros y recordatorios',          mensual: 24990,  anual: 239900 },
+      { key: 'pro',        nom: 'Pro',      sub: 'Chatbot IA + reportes avanzados',          mensual: 44990,  anual: 431900 },
+      { key: 'clinica_ia', nom: 'Business', sub: 'Chatbot que agenda, cobra y recupera citas 24/7', mensual: 119990, anual: 1151900 }
+    ];
+    var estado = { plan: 'inicio', periodo: 'mensual' };
+    var token = '';
+    try { token = decodeURIComponent((location.hash.match(/[#&]t=([^&]+)/) || [])[1] || ''); } catch (e) {}
+    var q = new URLSearchParams(location.search);
+    if (q.get('estado') === 'por-vencer') {
+      document.title = 'Elige tu plan — attempo';
+      document.getElementById('titulo').innerHTML = 'Tu prueba está<br>por terminar';
+      document.getElementById('desc').innerHTML = 'Elige tu plan ahora y sigue recibiendo reservas sin interrupciones.<br>Tu configuración se mantiene tal cual.';
+    }
+    if (['inicio','pro','clinica_ia'].indexOf(q.get('tipo_plan')) >= 0) estado.plan = q.get('tipo_plan');
+    var fmt = function (n) { return '$' + Math.round(n).toLocaleString('es-CL'); };
+
+    function render() {
+      document.getElementById('per-mensual').className = estado.periodo === 'mensual' ? 'on' : '';
+      document.getElementById('per-anual').className   = estado.periodo === 'anual' ? 'on' : '';
+      document.getElementById('planes').innerHTML = PLANES.map(function (p) {
+        var precio = estado.periodo === 'anual' ? fmt(p.anual / 12) + '<span>/mes, pago anual</span>' : fmt(p.mensual) + '<span>/mes</span>';
+        return '<div class="plan' + (estado.plan === p.key ? ' on' : '') + '" onclick="setPlan(\'' + p.key + '\')">' +
+          '<div class="radio"></div><div class="info"><div class="nom">' + p.nom + '</div><div class="sub">' + p.sub + '</div></div>' +
+          '<div class="precio">' + precio + '</div></div>';
+      }).join('');
+      var sel = PLANES.filter(function (p) { return p.key === estado.plan; })[0];
+      var neto = sel[estado.periodo];
+      document.getElementById('total').textContent = 'Total hoy: ' + fmt(neto * 1.19) + ' IVA incluido' + (estado.periodo === 'anual' ? ' (12 meses)' : ' (1 mes)') + '. Pago seguro con Mercado Pago.';
+    }
+    function setPlan(k) { estado.plan = k; render(); }
+    function setPeriodo(p) { estado.periodo = p; render(); }
+
+    async function pagar() {
+      var btn = document.getElementById('btn-pagar'), err = document.getElementById('err');
+      err.style.display = 'none'; btn.disabled = true; btn.textContent = 'Generando pago...';
+      try {
+        var r = await fetch('/api/flow', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ tipo: 'renovar_trial', t: token, plan: estado.periodo, tipo_plan: estado.plan })
+        });
+        var d = await r.json().catch(function () { return {}; });
+        if (d.payment_url) { location.href = d.payment_url; return; }
+        throw new Error(d.error || 'No se pudo generar el pago.');
+      } catch (e) {
+        err.textContent = e.message + ' Si el problema sigue, escríbenos por WhatsApp.';
+        err.style.display = 'block';
+        btn.disabled = false; btn.textContent = 'Pagar y activar';
+      }
+    }
+
+    if (token) { document.getElementById('con-token').style.display = 'block'; render(); }
+    else { document.getElementById('sin-token').style.display = 'block'; }
+  </script>
 </body>
 </html>
