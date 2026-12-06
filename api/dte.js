@@ -379,7 +379,7 @@ export default async function handler(req, res) {
     // ── GET attempo_config — estado DTE de ATTEMPO SPA (superadmin) ──────────
     if (req.method === 'GET' && action === 'attempo_config') {
       if (!verifySaToken(req)) return res.status(401).json({ error: 'No autorizado' });
-      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=ilike.*78442211*&limit=1`, { headers: sh });
+      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=ilike.%2578442211%25&limit=1`, { headers: sh });
       const [cfg] = await cfgR.json().catch(() => []);
       if (!cfg) return res.status(200).json({ configurado: false });
       const attempoCid = cfg.cliente_id;
@@ -436,7 +436,7 @@ export default async function handler(req, res) {
       if (!montoNum || montoNum < 100) return res.status(400).json({ error: 'Monto inválido' });
 
       // Cargar config DTE de ATTEMPO SPA (buscar por RUT parcial para tolerar formato)
-      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=ilike.*78442211*&limit=1`, { headers: sh });
+      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=ilike.%2578442211%25&limit=1`, { headers: sh });
       const [cfg] = await cfgR.json().catch(() => []);
       if (!cfg) return res.status(400).json({ error: 'No hay configuración DTE de ATTEMPO SPA. Configúrala en Facturación.' });
       if (!cfg.fecha_resolucion || cfg.numero_resolucion === null || cfg.numero_resolucion === undefined) {
