@@ -743,6 +743,30 @@ tr:hover td{background:rgba(108,92,228,.03);cursor:pointer}
 }
 .fp-name{font-size:16px;font-weight:600;letter-spacing:-.025em;color:var(--t1);margin-bottom:3px}
 .fp-since{font-size:12px;color:var(--t3)}
+/* CRM: etiquetas, WhatsApp, actividad */
+.fp-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;align-items:center}
+.crm-chip{display:inline-flex;align-items:center;gap:3px;padding:1px 8px;border-radius:99px;font-size:10.5px;font-weight:600;line-height:17px;background:var(--adim);color:var(--a);border:1px solid var(--b2);white-space:nowrap}
+.crm-chip button{background:none;border:none;color:inherit;cursor:pointer;padding:0 0 0 2px;font-size:12px;line-height:1;opacity:.6}
+.crm-chip button:hover{opacity:1}
+.crm-chip-add{display:inline-flex;align-items:center;padding:1px 8px;border-radius:99px;font-size:10.5px;font-weight:500;line-height:17px;color:var(--t3);border:1px dashed var(--b2);background:none;cursor:pointer;font-family:var(--font)}
+.crm-chip-add:hover{color:var(--a);border-color:var(--a)}
+.crm-chip-inp{width:120px;padding:1px 8px;border-radius:99px;font-size:11px;border:1px solid var(--a);outline:none;font-family:var(--font);background:var(--surface-hi);color:var(--t1)}
+.cli-chips{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}
+.cli-sub{font-size:11px;color:var(--t3);margin-top:1px}
+.cli-wa{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;border:1px solid rgba(37,211,102,.35);background:rgba(37,211,102,.08);color:#1da851;cursor:pointer;vertical-align:middle;margin-right:6px;text-decoration:none}
+.cli-wa:hover{background:rgba(37,211,102,.18)}
+.cli-stat-btn{cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.cli-stat-btn:hover{border-color:var(--a)}
+.cli-stat-btn.on{border-color:var(--a);box-shadow:0 0 0 2px var(--adim)}
+.fp-wa-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:7px;font-size:12px;font-weight:600;padding:9px 12px;background:rgba(37,211,102,.08)!important;border-color:rgba(37,211,102,.35)!important;color:#1da851!important}
+.fp-link-btn{background:none;border:none;color:var(--a);font-size:11px;font-weight:500;cursor:pointer;padding:0;font-family:var(--font)}
+.fp-act-list{display:flex;flex-direction:column;margin-top:8px}
+.fp-act{display:flex;gap:10px;padding:7px 0;border-bottom:1px solid var(--b1);font-size:12px;align-items:flex-start}
+.fp-act:last-child{border-bottom:none}
+.fp-act-ic{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;background:var(--surface-hi);border:1px solid var(--b1)}
+.fp-act-tx{flex:1;min-width:0;color:var(--t1);line-height:1.35}
+.fp-act-tx small{display:block;color:var(--t3);font-size:11px}
+.fp-act-dt{font-size:11px;color:var(--t3);white-space:nowrap;font-family:var(--mono)}
 .fp-close{width:28px;height:28px;border-radius:6px;border:1px solid var(--b1);background:none;color:var(--t3);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:18px;line-height:1;transition:all .12s}
 .fp-close:hover{border-color:var(--b2);color:var(--t1)}
 
@@ -2455,10 +2479,11 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
     </div>
 
     <!-- Quick stats -->
-    <div class="sg" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px">
-      <div class="sc"><div class="sc-lbl">Total clientes</div><div class="sc-val"><span class="hi" id="cli-stat-total">—</span></div><div class="sc-delta du" id="cli-stat-nuevos">—</div></div>
-      <div class="sc"><div class="sc-lbl">Recurrentes</div><div class="sc-val"><span class="hi" id="cli-stat-rec">—</span></div><div class="sc-delta du" id="cli-stat-rec-pct">—</div></div>
-      <div class="sc"><div class="sc-lbl">Sin contacto</div><div class="sc-val"><span style="color:var(--amber);font-family:var(--mono);font-size:26px;font-weight:500;letter-spacing:-.05em" id="cli-stat-sc">—</span></div><div class="sc-delta" style="color:var(--amber)">⚠ Sin tel/email</div></div>
+    <div class="sg cli-stats" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">
+      <div class="sc cli-stat-btn" onclick="setClienteSegmento('')" title="Ver todos"><div class="sc-lbl">Total clientes</div><div class="sc-val"><span class="hi" id="cli-stat-total">—</span></div><div class="sc-delta du" id="cli-stat-nuevos">—</div></div>
+      <div class="sc cli-stat-btn" onclick="setClienteSegmento('recurrente')" title="Ver recurrentes"><div class="sc-lbl">Recurrentes</div><div class="sc-val"><span class="hi" id="cli-stat-rec">—</span></div><div class="sc-delta du" id="cli-stat-rec-pct">—</div></div>
+      <div class="sc cli-stat-btn" onclick="setClienteSegmento('inactivo')" title="Clientes que no vienen hace más de 60 días y no tienen cita agendada"><div class="sc-lbl">Por recuperar</div><div class="sc-val"><span style="color:var(--red);font-family:var(--mono);font-size:26px;font-weight:500;letter-spacing:-.05em" id="cli-stat-inact">—</span></div><div class="sc-delta" style="color:var(--red)">60+ días sin venir</div></div>
+      <div class="sc cli-stat-btn" onclick="setClienteSegmento('sin_contacto')" title="Ver clientes sin teléfono ni email"><div class="sc-lbl">Sin contacto</div><div class="sc-val"><span style="color:var(--amber);font-family:var(--mono);font-size:26px;font-weight:500;letter-spacing:-.05em" id="cli-stat-sc">—</span></div><div class="sc-delta" style="color:var(--amber)">⚠ Sin tel/email</div></div>
     </div>
 
     <div class="tw">
@@ -2472,7 +2497,13 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
             <option value="">Todos los clientes</option>
             <option value="recurrente">Recurrentes (≥2 citas)</option>
             <option value="nuevo">Nuevos (1 cita)</option>
+            <option value="con_proxima">Con próxima cita</option>
+            <option value="inactivo">Por recuperar (60+ días sin venir)</option>
+            <option value="falto">Faltaron a su última cita</option>
             <option value="sin_contacto">Sin contacto</option>
+          </select>
+          <select id="fav-etiqueta" class="fi" style="width:auto;font-size:12px;padding:5px 8px;display:none" onchange="aplicarFiltrosAvanzados()">
+            <option value="">Todas las etiquetas</option>
           </select>
           <select id="fav-periodo" class="fi" style="width:auto;font-size:12px;padding:5px 8px" onchange="aplicarFiltrosAvanzados()">
             <option value="">Cualquier fecha</option>
@@ -2489,7 +2520,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
       </div>
       <table>
         <thead>
-          <tr><th>Cliente</th><th>Email</th><th>Teléfono</th><th>Última cita</th><th>Citas</th><th>Gasto total</th><th>Estado</th><th></th></tr>
+          <tr><th>Cliente</th><th>Contacto</th><th>Última visita</th><th>Próxima cita</th><th>Citas</th><th>Gasto total</th><th>Estado</th><th></th></tr>
         </thead>
         <tbody id="clientes-tbody">
           <tr><td colspan="8" style="text-align:center;padding:24px;color:var(--t3);font-size:13px">Cargando clientes...</td></tr>
@@ -5850,6 +5881,7 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
         <div>
           <div class="fp-name" id="fp-name">Juana Pérez</div>
           <div class="fp-since" id="fp-since">Cliente desde enero 2026</div>
+          <div class="fp-tags" id="fp-tags"></div>
         </div>
       </div>
       <div style="display:flex;align-items:center;gap:8px">
@@ -5921,6 +5953,14 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
         </div>
       </div>
 
+      <!-- Actividad reciente: citas, pagos, conversaciones y notas en una sola línea de tiempo -->
+      <div id="fp-act-wrap" style="display:none">
+        <div style="display:flex;align-items:center;justify-content:space-between">
+          <div class="fp-section-lbl" style="margin:0">Actividad reciente</div>
+          <button class="fp-link-btn" onclick="fpTab(document.querySelector('.fptab[onclick*=ft-hist]'),'ft-hist')">Ver historial completo →</button>
+        </div>
+        <div id="fp-act-list" class="fp-act-list"></div>
+      </div>
       <!-- Nodo oculto para compatibilidad JS -->
       <div id="fpi-serv-top-wrap" style="display:none"><span id="fpi-serv-top-tag"></span></div>
 
@@ -5960,6 +6000,10 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
       <div id="fp-btn-realizada-wrap" style="display:none">
         <button class="btn-g" id="fp-btn-realizada" style="width:100%;background:rgba(16,185,129,0.08);border-color:rgba(16,185,129,0.3);color:#10b981;font-weight:600" onclick="marcarCitaRealizada()">✓ Marcar como realizada</button>
       </div>
+      <button class="btn-g fp-wa-btn" id="fp-wa-btn" onclick="fichaAbrirWhatsApp()" style="display:none">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>
+        Escribir por WhatsApp
+      </button>
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
         <button class="btn-a" style="font-size:12px;padding:8px 6px" onclick="closeFicha();openModal()">+ Nueva cita</button>
         <button class="btn-g" style="font-size:12px;padding:8px 6px" onclick="reagendarProxCita()">↺ Reagendar</button>
@@ -6499,16 +6543,27 @@ function _applyClienteFilters(textTerm) {
     fechaMin = new Date(Date.now() - parseInt(periodo) * 86400000).toISOString().slice(0, 10);
   }
 
+  const etiqueta = document.getElementById('fav-etiqueta')?.value || '';
+  document.querySelectorAll('.cli-stat-btn').forEach(el => {
+    const m = (el.getAttribute('onclick') || '').match(/setClienteSegmento\('([^']*)'\)/);
+    el.classList.toggle('on', !!m && m[1] === estado && !!estado);
+  });
   document.querySelectorAll('#v-clientes tbody tr').forEach(row => {
     const nombre = row.dataset.nombre || '';
     const p      = window._clientesDataMap?.[nombre];
     let show     = !term || row.textContent.toLowerCase().includes(term);
     if (p && show) {
-      if (estado === 'recurrente'   && p.citas < 2)        show = false;
-      if (estado === 'nuevo'        && p.citas >= 2)       show = false;
+      const n = p.citas - (p.canceladas || 0);
+      const fRef = p.ultima || p.proxima || '';
+      if (estado === 'recurrente'   && n < 2)              show = false;
+      if (estado === 'nuevo'        && n >= 2)             show = false;
       if (estado === 'sin_contacto' && (p.email || p.tel)) show = false;
-      if (fechaMin && p.ultima < fechaMin)                  show = false;
-      if (fechaMax && p.ultima > fechaMax)                  show = false;
+      if (estado === 'con_proxima'  && !p.proxima)         show = false;
+      if (estado === 'inactivo'     && !p.inactivo)        show = false;
+      if (estado === 'falto'        && !p.falto)           show = false;
+      if (etiqueta && !(p.etiquetas || []).includes(etiqueta)) show = false;
+      if (fechaMin && fRef < fechaMin)                      show = false;
+      if (fechaMax && fRef > fechaMax)                      show = false;
     }
     row.style.display = show ? '' : 'none';
   });
@@ -6531,6 +6586,8 @@ function limpiarFiltrosAvanzados() {
   const has = document.getElementById('fav-hasta');
   if (est) est.value = '';
   if (per) per.value = '';
+  const etq = document.getElementById('fav-etiqueta');
+  if (etq) etq.value = '';
   if (des) { des.value = ''; des.style.display = 'none'; }
   if (has) { has.value = ''; has.style.display = 'none'; }
   _applyClienteFilters();
@@ -6738,6 +6795,11 @@ function openFicha(name, initials, rubro, citaId) {
   asEl.style.color = d.asist === '100%' ? 'var(--green)' : parseInt(d.asist) >= 75 ? 'var(--amber)' : 'var(--red)';
   document.getElementById('fpi-email').textContent = d.email;
   document.getElementById('fpi-tel').textContent   = d.tel;
+  window._fichaEtiquetas = real?.etiquetas ? [...real.etiquetas] : [];
+  window._fichaNotaCrm = null;
+  renderFichaTags();
+  _fichaUpdateWaBtn();
+  const _aw = document.getElementById('fp-act-wrap'); if (_aw) _aw.style.display = 'none';
   // Reset campos dinámicos
   const _pb = document.getElementById('fp-pago-badge'); if (_pb) _pb.style.display = 'none';
   const _pm = document.getElementById('fp-pago-manual'); if (_pm) _pm.style.display = 'none';
@@ -6994,8 +7056,8 @@ async function cargarFichaConversaciones() {
     wrap.innerHTML = data.map(c => {
       const ico   = CANAL_ICO[c.canal] || '💬';
       const fecha = c.ultimo_mensaje_at ? new Date(c.ultimo_mensaje_at).toLocaleDateString('es-CL', {day:'numeric',month:'short',year:'numeric'}) : '—';
-      const nombre = c.canal_user_name || c.canal_user_id || '—';
-      return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--b1);cursor:pointer" onclick="window.open('/bandeja.html','_blank')">
+      const nombre = escHtml(c.canal_user_name || c.canal_user_id || '—');
+      return `<div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--b1);cursor:pointer" onclick="fichaAbrirConversacion('${escHtml(String(c.id))}')">
         <div style="width:32px;height:32px;border-radius:50%;background:var(--surface-hi,#f5f3ff);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">${ico}</div>
         <div style="flex:1;min-width:0">
           <div style="font-size:13px;font-weight:500;color:var(--t1);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nombre}</div>
@@ -7057,6 +7119,7 @@ async function loadFichaData(nombre) {
     if (sinceEl && document.getElementById('fp-name')?.textContent?.trim()===nombre) sinceEl.textContent = 'Cliente desde ' + since;
     if (emailEl && emailReal) emailEl.textContent = emailReal;
     if (telEl   && telReal)   telEl.textContent   = telReal;
+    _fichaUpdateWaBtn();
 
     // Próxima cita
     const _horaActual = new Date().toLocaleTimeString('es-CL', { hour:'2-digit', minute:'2-digit', hour12: false, timeZone:'America/Santiago' });
@@ -7246,16 +7309,30 @@ async function loadFichaData(nombre) {
     // Historial
     renderFichaHistorial(citas);
 
-    // Perfil extra del paciente (rut, ciudad, región)
-    fetch(`/api/slots?action=paciente&nombre=${encodeURIComponent(nombre)}`, { headers: _citasH() })
+    // Perfil extra del paciente (rut, ciudad, región, etiquetas, nota CRM) + conversaciones → actividad reciente
+    const _perfilP = fetch(`/api/slots?action=paciente&nombre=${encodeURIComponent(nombre)}`, { headers: _citasH() })
       .then(r => r.ok ? r.json() : null)
       .then(p => {
-        if (!p) return;
+        if (!p || _fichaCurrentNombre !== nombre) return p;
         if (p.rut)    document.getElementById('fpi-rut').textContent    = p.rut;
         if (p.ciudad) document.getElementById('fpi-ciudad').textContent = p.ciudad;
         if (p.region) document.getElementById('fpi-region').textContent = p.region;
+        if (Array.isArray(p.etiquetas)) { window._fichaEtiquetas = [...p.etiquetas]; renderFichaTags(); }
+        if (typeof p.notas_crm === 'string') {
+          window._fichaNotaCrm = p.notas_crm;
+          const nEl = document.getElementById('fp-notas-txt');
+          if (nEl) nEl.value = p.notas_crm;
+        }
+        return p;
       })
-      .catch(() => {});
+      .catch(() => null);
+    const _convP = (telReal || emailReal)
+      ? fetch('/api/slots?resource=conversaciones_paciente&' + [telReal ? 'tel=' + encodeURIComponent(telReal) : '', emailReal ? 'email=' + encodeURIComponent(emailReal) : ''].filter(Boolean).join('&'), { headers: _citasH() })
+          .then(r => r.ok ? r.json() : []).catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([_perfilP, _convP]).then(([perfil, convs]) => {
+      if (_fichaCurrentNombre === nombre) renderFichaActividad(citas, Array.isArray(convs) ? convs : [], perfil);
+    });
   } catch(e) {
     console.error('loadFichaData:', e);
     const wrap = document.getElementById('ft-hist-wrap');
@@ -7408,12 +7485,151 @@ async function fichaGuardar(btn, citaId) {
   } catch { toast('Error al guardar ficha'); btn.textContent = 'Guardar ficha'; btn.disabled = false; }
 }
 
+/* ── CRM en la ficha: etiquetas, WhatsApp, actividad reciente ── */
+const _CRM_TAGS_SUGERIDAS = ['VIP','Frecuente','Referido','Prefiere WhatsApp','Paga tarde','Alergias','Requiere seguimiento','Convenio'];
+function renderFichaTags() {
+  const el = document.getElementById('fp-tags');
+  if (!el) return;
+  const tags = window._fichaEtiquetas || [];
+  const _rol = (JSON.parse(localStorage.getItem('attempo_user') || '{}')).rol || 'staff';
+  const puede = ['admin','staff'].includes(_rol);
+  el.innerHTML = tags.map((t, i) => `<span class="crm-chip">${escHtml(t)}${puede ? `<button title="Quitar etiqueta" onclick="event.stopPropagation();fichaQuitarTag(${i})">×</button>` : ''}</span>`).join('')
+    + (puede ? `<button class="crm-chip-add" onclick="fichaNuevaTag(this)">+ Etiqueta</button>` : '');
+}
+function fichaNuevaTag(btn) {
+  const usadas = new Set((window._clientesLista || []).flatMap(p => p.etiquetas || []));
+  _CRM_TAGS_SUGERIDAS.forEach(t => usadas.add(t));
+  (window._fichaEtiquetas || []).forEach(t => usadas.delete(t));
+  let dl = document.getElementById('crm-tags-dl');
+  if (!dl) { dl = document.createElement('datalist'); dl.id = 'crm-tags-dl'; document.body.appendChild(dl); }
+  dl.innerHTML = [...usadas].sort((a,b) => a.localeCompare(b,'es')).map(t => `<option value="${escHtml(t)}">`).join('');
+  const inp = document.createElement('input');
+  inp.className = 'crm-chip-inp'; inp.maxLength = 24; inp.placeholder = 'Nueva etiqueta'; inp.setAttribute('list', 'crm-tags-dl');
+  let hecho = false;
+  const fin = guardar => {
+    if (hecho) return; hecho = true;
+    const v = inp.value.replace(/[<>"]/g, '').trim();
+    if (guardar && v && !(window._fichaEtiquetas || []).some(t => t.toLowerCase() === v.toLowerCase())) {
+      window._fichaEtiquetas = [...(window._fichaEtiquetas || []), v];
+      guardarFichaTags();
+    }
+    renderFichaTags();
+  };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); fin(true); } if (e.key === 'Escape') fin(false); });
+  inp.addEventListener('blur', () => fin(true));
+  btn.replaceWith(inp);
+  inp.focus();
+}
+function fichaQuitarTag(i) {
+  const tags = [...(window._fichaEtiquetas || [])];
+  tags.splice(i, 1);
+  window._fichaEtiquetas = tags;
+  renderFichaTags();
+  guardarFichaTags();
+}
+async function guardarFichaTags() {
+  const nombre = _fichaCurrentNombre;
+  if (!nombre) return;
+  const tags = window._fichaEtiquetas || [];
+  try {
+    const r = await fetch('/api/slots?action=crm_paciente', {
+      method: 'PATCH',
+      headers: { ..._citasH(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nombre, etiquetas: tags })
+    });
+    if (r.status === 501) { toast('Falta activar las etiquetas en la base de datos (crm_pacientes.sql)'); return; }
+    if (!r.ok) throw new Error();
+    // Reflejar en la lista de clientes sin recargar
+    const p = window._clientesDataMap?.[nombre];
+    if (p) {
+      p.etiquetas = [...tags];
+      const row = [...document.querySelectorAll('#v-clientes tbody tr')].find(tr => tr.dataset.nombre === nombre);
+      if (row) { const tmp = document.createElement('tbody'); tmp.innerHTML = _cliRowHTML(p); row.replaceWith(tmp.firstElementChild); }
+      _cliRefreshTagFilter();
+      _applyClienteFilters();
+    }
+    toast('✓ Etiquetas guardadas');
+  } catch(_) { toast('No se pudieron guardar las etiquetas'); }
+}
+function _fichaUpdateWaBtn() {
+  const btn = document.getElementById('fp-wa-btn');
+  if (!btn) return;
+  const tel = document.getElementById('fpi-tel')?.textContent?.trim();
+  btn.style.display = _waLink(tel, _fichaCurrentNombre) ? '' : 'none';
+}
+function fichaAbrirWhatsApp() {
+  const link = _waLink(document.getElementById('fpi-tel')?.textContent?.trim(), _fichaCurrentNombre);
+  if (link) window.open(link, '_blank', 'noopener');
+}
+function fichaAbrirConversacion(convId) {
+  closeFicha();
+  setModo('crm', true);
+  sv('bandeja', document.getElementById('ntab-bandeja'));
+  if (typeof window.bandejaAbrirPorId === 'function') {
+    window.bandejaAbrirPorId(convId).then(ok => { if (!ok) toast('No se encontró la conversación en la bandeja'); }).catch(() => {});
+  }
+}
+function renderFichaActividad(citas, convs, perfil) {
+  const wrap = document.getElementById('fp-act-wrap');
+  const list = document.getElementById('fp-act-list');
+  if (!wrap || !list) return;
+  const ev = [];
+  const hoy = _cliHoy();
+  const EST = { pending:'Reservada', confirmed:'Confirmada', pending_payment:'Pendiente de pago', done:'Realizada', canceled:'Cancelada', cancelada:'Cancelada', cancelled:'Cancelada', 'no-show':'No asistió', inasistencia:'No asistió', completada:'Realizada', confirmada:'Confirmada' };
+  const ICO = { pending:'📅', confirmed:'✅', confirmada:'✅', pending_payment:'⏳', done:'✔️', completada:'✔️', canceled:'✕', cancelada:'✕', cancelled:'✕', 'no-show':'⚠️', inasistencia:'⚠️' };
+  (citas || []).forEach(c => {
+    if (!c.fecha) return;
+    const futura = c.fecha >= hoy;
+    const estado = EST[c.estado] || 'Reservada';
+    ev.push({
+      t: c.fecha + 'T' + ((c.hora || '00:00').slice(0,5)),
+      ico: futura && !['canceled','cancelada','cancelled'].includes(c.estado) ? '🗓️' : (ICO[c.estado] || '📅'),
+      tx: `${escHtml(c.servicio || 'Cita')}${c.especialistas?.nombre ? ' con ' + escHtml(c.especialistas.nombre) : ''}`,
+      sub: (futura ? 'Próxima cita · ' : '') + estado + (c.precio ? ' · $' + Number(c.precio).toLocaleString('es-CL') : '') + (c.estado_pago === 'pagado' ? ' · Pagada' : ''),
+      fut: futura
+    });
+  });
+  const CAN = { whatsapp:['💬','WhatsApp'], instagram:['📷','Instagram'], messenger:['💙','Messenger'], email:['📧','Email'], web:['🌐','Chat web'], attia:['🤖','Chat web'] };
+  (convs || []).forEach(c => {
+    if (!c.ultimo_mensaje_at) return;
+    const [ico, lbl] = CAN[c.canal] || ['💬', c.canal || 'Mensaje'];
+    ev.push({ t: c.ultimo_mensaje_at, ico, tx: `Conversación por ${lbl}`, sub: 'Último mensaje', conv: c.id });
+  });
+  if (perfil?.notas_crm && perfil?.notas_crm_at) {
+    const n = perfil.notas_crm.length > 70 ? perfil.notas_crm.slice(0, 70) + '…' : perfil.notas_crm;
+    ev.push({ t: perfil.notas_crm_at, ico: '📝', tx: 'Nota interna actualizada', sub: escHtml(n) });
+  }
+  if (!ev.length) { wrap.style.display = 'none'; return; }
+  // Futuras primero (la más cercana arriba), luego lo pasado de más nuevo a más antiguo
+  const fut = ev.filter(e => e.fut).sort((a,b) => a.t.localeCompare(b.t)).slice(0, 2);
+  const pas = ev.filter(e => !e.fut).sort((a,b) => b.t.localeCompare(a.t));
+  const items = [...fut, ...pas].slice(0, 6);
+  const fmt = t => { const d = new Date(t.length <= 16 ? t + ':00' : t); return isNaN(d) ? '' : d.toLocaleDateString('es-CL', { day:'numeric', month:'short' }); };
+  list.innerHTML = items.map(e => `<div class="fp-act"${e.conv ? ` style="cursor:pointer" onclick="fichaAbrirConversacion('${escHtml(String(e.conv))}')"` : ''}>
+      <div class="fp-act-ic">${e.ico}</div>
+      <div class="fp-act-tx">${e.tx}<small>${e.sub}</small></div>
+      <div class="fp-act-dt">${fmt(e.t)}</div>
+    </div>`).join('');
+  wrap.style.display = '';
+}
+
 async function saveFichaNota() {
   const _r = (JSON.parse(localStorage.getItem('attempo_user') || '{}')).rol || 'staff';
   if (!['admin','staff'].includes(_r)) { toast('Sin permiso para guardar notas'); return; }
   const txt = document.getElementById('fp-notas-txt')?.value?.trim() || '';
   const nombre = _fichaCurrentNombre;
   if (!nombre) return;
+  // Nuevo: la nota se guarda en el perfil del cliente (no se pierde si se borra una cita)
+  try {
+    const rc = await fetch('/api/slots?action=crm_paciente', {
+      method: 'PATCH',
+      headers: { ..._citasH(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nombre, notas_crm: txt })
+    });
+    if (rc.ok) { window._fichaNotaCrm = txt; toast('✓ Nota guardada'); return; }
+    if (rc.status !== 501) { toast('Error al guardar'); return; }
+    // 501: base de datos aún sin columnas CRM → se usa el método anterior
+  } catch(_) { toast('Error al guardar'); return; }
   try {
     // Get most recent cita ID + notas for this patient
     const rGet = await fetch(`/api/slots?nombre=${encodeURIComponent(nombre)}&order=fecha.desc&limit=1&select=id,notas`, { headers: _citasH() });
@@ -10536,14 +10752,16 @@ async function saveProfile() {
 
 /* ════ CSV DOWNLOAD ════ */
 function downloadCSV() {
-  const rows = [
-    ['Nombre','Email','Teléfono','Última cita','Total citas','Gasto total','Estado'],
-    ['Juana Pérez','juana.perez@email.com','+56 9 9999 9999','03/05/2026','3','$45.000','Recurrente'],
-    ['Juan Pérez','juan.perez@email.com','+56 9 9999 9990','03/05/2026','1','$12.000','Nuevo'],
-    ['Camila González','camila.g@email.com','+56 9 8765 4321','27/04/2026','5','$75.000','Recurrente'],
-    ['prueba prueba','Sin email','Sin teléfono','29/04/2026','1','$15.000','Sin contacto'],
-  ];
-  const csv = rows.map(r => r.join(',')).join('\n');
+  const lista = window._clientesLista || [];
+  if (!lista.length) { toast('Aún no hay clientes para exportar'); return; }
+  // Exporta lo que se ve: respeta búsqueda, segmento y etiqueta aplicados
+  const visibles = new Set([...document.querySelectorAll('#v-clientes tbody tr')].filter(r => r.style.display !== 'none').map(r => r.dataset.nombre));
+  const q = v => { const t = String(v ?? ''); return /[",\n;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const rows = [['Nombre','Email','Teléfono','Última visita','Próxima cita','Citas','Gasto total','Estado','Etiquetas']];
+  lista.filter(p => visibles.has(p.nombre)).forEach(p => {
+    rows.push([p.nombre, p.email, p.tel, _cliFecha(p.ultima), _cliFecha(p.proxima), p.citas - (p.canceladas||0), p.gasto, _cliEstado(p)[1], (p.etiquetas||[]).join(' | ')]);
+  });
+  const csv = rows.map(r => r.map(q).join(',')).join('\n');
   const blob = new Blob(['\uFEFF' + csv], {type:'text/csv;charset=utf-8;'});
   const url  = URL.createObjectURL(blob);
   const a    = document.createElement('a');
@@ -10553,7 +10771,7 @@ function downloadCSV() {
   a.click();
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
-  toast('CSV descargado correctamente');
+  toast(`CSV descargado (${rows.length - 1} clientes)`);
 }
 function toggleProfCard(id) {
   const el = document.getElementById(id);
@@ -16646,71 +16864,175 @@ async function loadClientesView() {
   if (!cid) { tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--t3)">No se pudo obtener el cliente</td></tr>'; return; }
 
   try {
-    // Citas con datos de paciente (agrupa por nombre_paciente)
-    const r = await fetch(`/api/slots?select=nombre_paciente,email_paciente,tel_paciente,fecha,precio,estado&order=fecha.desc`, { headers: _citasH() });
+    // Citas con datos de paciente (agrupa por nombre_paciente) + etiquetas del CRM en paralelo
+    const [r, tagsArr] = await Promise.all([
+      fetch(`/api/slots?select=nombre_paciente,email_paciente,tel_paciente,fecha,precio,estado&order=fecha.desc`, { headers: _citasH() }),
+      fetch('/api/slots?action=pacientes_crm', { headers: _citasH() }).then(x => x.ok ? x.json() : []).catch(() => [])
+    ]);
     const citas = await r.json();
     if (!Array.isArray(citas)) throw new Error((citas?.error || citas?.message || 'respuesta inválida') + ' (HTTP ' + r.status + ')');
+    const tagsMap = {};
+    (Array.isArray(tagsArr) ? tagsArr : []).forEach(p => { if (p?.nombre) tagsMap[p.nombre.trim().toLowerCase()] = p.etiquetas || []; });
 
     // Agrupar por nombre normalizado
     const map = {};
-    const hoy = new Date(); const hace30 = new Date(hoy); hace30.setDate(hoy.getDate()-30);
+    const hoyStr = _cliHoy();
+    const hace30 = new Date(); hace30.setDate(hace30.getDate()-30);
+    const CANCEL = ['canceled','cancelada','cancelled'];
+    const FALTA  = ['no-show','inasistencia'];
     citas.forEach(c => {
       const key = (c.nombre_paciente||'').trim().toLowerCase();
-      if (!key) return;
-      if (!map[key]) map[key] = { nombre: c.nombre_paciente.trim(), email: c.email_paciente||'', tel: c.tel_paciente||'', ultima: c.fecha, citas: 0, canceladas: 0, gasto: 0 };
-      map[key].citas++;
-      if (['canceled','cancelada','cancelled'].includes(c.estado)) map[key].canceladas++;
-      else map[key].gasto += (c.precio||0);
-      if (c.fecha > map[key].ultima) map[key].ultima = c.fecha;
+      if (!key || !c.fecha) return;
+      if (!map[key]) map[key] = { nombre: c.nombre_paciente.trim(), email: '', tel: '', ultima: '', proxima: '', primera: c.fecha, ultimaEstado: '', citas: 0, canceladas: 0, faltas: 0, gasto: 0 };
+      const p = map[key];
+      if (!p.email && c.email_paciente) p.email = c.email_paciente;
+      if (!p.tel && c.tel_paciente)     p.tel   = c.tel_paciente;
+      p.citas++;
+      if (c.fecha < p.primera) p.primera = c.fecha;
+      if (CANCEL.includes(c.estado)) { p.canceladas++; return; }
+      if (FALTA.includes(c.estado)) p.faltas++;
+      else p.gasto += (Number(c.precio)||0);
+      if (c.fecha < hoyStr) {
+        if (c.fecha > p.ultima) { p.ultima = c.fecha; p.ultimaEstado = c.estado || ''; }
+      } else if (!p.proxima || c.fecha < p.proxima) {
+        p.proxima = c.fecha;
+      }
     });
 
-    const lista = Object.values(map).sort((a,b) => b.ultima.localeCompare(a.ultima));
+    const lista = Object.values(map);
+    lista.forEach(p => {
+      p.etiquetas = tagsMap[p.nombre.toLowerCase()] || [];
+      p.diasSin   = p.ultima ? Math.round((new Date(hoyStr+'T12:00:00') - new Date(p.ultima+'T12:00:00')) / 86400000) : null;
+      p.inactivo  = !p.proxima && p.diasSin !== null && p.diasSin > 60;
+      p.falto     = FALTA.includes(p.ultimaEstado);
+      p.orden     = p.proxima || p.ultima || p.primera;
+    });
+    lista.sort((a,b) => (b.ultima || b.proxima || '').localeCompare(a.ultima || a.proxima || ''));
     window._clientesDataMap = {};
     lista.forEach(p => { window._clientesDataMap[p.nombre.trim()] = p; });
-    const total = lista.length;
-    const rec   = lista.filter(p => p.citas >= 2).length;
-    const sc    = lista.filter(p => !p.email && !p.tel).length;
-    const nuevos = lista.filter(p => p.ultima >= hace30.toISOString().slice(0,10)).length;
+    window._clientesLista = lista;
+    const total  = lista.length;
+    const rec    = lista.filter(p => p.citas - p.canceladas >= 2).length;
+    const sc     = lista.filter(p => !p.email && !p.tel).length;
+    const inact  = lista.filter(p => p.inactivo).length;
+    const nuevos = lista.filter(p => p.primera >= hace30.toISOString().slice(0,10)).length;
 
     // Stats
     document.getElementById('cli-stat-total').textContent = total;
-    document.getElementById('cli-stat-nuevos').textContent = `↑ ${nuevos} este mes`;
+    document.getElementById('cli-stat-nuevos').textContent = `↑ ${nuevos} nuevos este mes`;
     document.getElementById('cli-stat-rec').textContent = rec;
     document.getElementById('cli-stat-rec-pct').textContent = total ? `${Math.round(rec/total*100)}% del total` : '—';
     document.getElementById('cli-stat-sc').textContent = sc;
+    const inEl = document.getElementById('cli-stat-inact'); if (inEl) inEl.textContent = inact;
+
+    // Selector de etiquetas (solo si hay etiquetas en uso)
+    _cliRefreshTagFilter();
 
     if (!lista.length) {
       tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--t3)">Sin clientes aún</td></tr>';
       sbBuildClientesList(''); return;
     }
 
-    tbody.innerHTML = lista.map(p => {
-      const ini = p.nombre.split(' ').slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
-      const emailTd = p.email ? p.email : '<span style="color:var(--t4);font-style:italic">Sin email</span>';
-      const telTd   = p.tel   ? `<span style="font-family:var(--mono);font-size:12px">${p.tel}</span>` : '<span style="color:var(--t4);font-style:italic">Sin teléfono</span>';
-      const [yy,mm,dd] = p.ultima.split('-');
-      const ultimaFmt = `${dd}/${mm}/${yy}`;
-      const tagCls = (!p.email && !p.tel) ? 'ta' : p.citas >= 2 ? 'tg' : 'tp';
-      const tagLbl = (!p.email && !p.tel) ? 'Sin contacto' : p.citas >= 2 ? 'Recurrente' : 'Nuevo';
-      const gastoFmt = '$' + p.gasto.toLocaleString('es-CL');
-      const safeAttr = p.nombre.replace(/&/g,'&amp;').replace(/"/g,'&quot;');
-      return `<tr data-nombre="${safeAttr}" data-ini="${ini}" onclick="openFichaFromRow(this)">
-        <td><div class="tdn"><div class="tav">${ini}</div>${p.nombre}</div></td>
-        <td>${emailTd}</td>
-        <td>${telTd}</td>
-        <td style="font-family:var(--mono);font-size:12px">${ultimaFmt}</td>
-        <td><span class="tag ${p.citas>=2?'tg':'tp'}">${p.citas} cita${p.citas!==1?'s':''}</span></td>
-        <td style="font-family:var(--mono);font-weight:500;color:var(--t1)">${gastoFmt}</td>
-        <td><span class="tag ${tagCls}">${tagLbl}</span></td>
-        <td style="text-align:right"><button class="btn-sm" onclick="event.stopPropagation();openFichaFromRow(this.closest('tr'))">Ver ficha</button></td>
-      </tr>`;
-    }).join('');
-
+    tbody.innerHTML = lista.map(_cliRowHTML).join('');
+    _applyClienteFilters();
     sbBuildClientesList('');
   } catch(e) {
-    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--t3)">Error al cargar: ${e.message}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--t3)">Error al cargar: ${escHtml(e.message)}</td></tr>`;
     console.error('loadClientesView:', e);
   }
+}
+
+/* ── CRM: helpers de la lista de clientes ── */
+function _cliHoy() {
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Santiago' });
+}
+function _cliFecha(f, conAnio) {
+  if (!f) return '';
+  const [y,m,d] = f.split('-');
+  return conAnio === false ? `${d}/${m}` : `${d}/${m}/${y}`;
+}
+function _cliHaceTxt(dias) {
+  if (dias === null || dias === undefined) return '';
+  if (dias <= 0) return 'hoy';
+  if (dias === 1) return 'ayer';
+  if (dias < 30) return `hace ${dias} días`;
+  const meses = Math.round(dias / 30);
+  if (meses < 12) return `hace ${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+  const anios = Math.floor(dias / 365);
+  return `hace ${anios} ${anios === 1 ? 'año' : 'años'}`;
+}
+function _cliEstado(p) {
+  if (!p.email && !p.tel)        return ['ta', 'Sin contacto'];
+  if (p.inactivo)                return ['tr', 'Por recuperar'];
+  if (p.falto && !p.proxima)     return ['tr', 'Faltó'];
+  if (p.citas - p.canceladas >= 2) return ['tg', 'Recurrente'];
+  return ['tp', 'Nuevo'];
+}
+function _cliChipsHTML(tags, max) {
+  if (!tags || !tags.length) return '';
+  const vis = tags.slice(0, max || 3);
+  const extra = tags.length - vis.length;
+  return `<div class="cli-chips">${vis.map(t => `<span class="crm-chip">${escHtml(t)}</span>`).join('')}${extra > 0 ? `<span class="crm-chip" style="background:none">+${extra}</span>` : ''}</div>`;
+}
+const _WA_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347M12.05 21.785h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884"/></svg>';
+function _cliRowHTML(p) {
+  const ini = p.nombre.split(' ').slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
+  const contacto = (p.email || p.tel)
+    ? `${p.tel ? `<div style="font-family:var(--mono);font-size:12px;color:var(--t1)">${escHtml(p.tel)}</div>` : ''}${p.email ? `<div class="cli-sub" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(p.email)}</div>` : ''}`
+    : '<span style="color:var(--t4);font-style:italic">Sin datos</span>';
+  const ultimaTd = p.ultima
+    ? `<div style="font-family:var(--mono);font-size:12px">${_cliFecha(p.ultima)}</div><div class="cli-sub"${p.inactivo ? ' style="color:var(--red)"' : ''}>${_cliHaceTxt(p.diasSin)}</div>`
+    : '<span style="color:var(--t4);font-size:12px">—</span>';
+  const proxTd = p.proxima
+    ? `<span style="font-family:var(--mono);font-size:12px;color:var(--a);font-weight:500">${_cliFecha(p.proxima)}</span>`
+    : '<span style="color:var(--t4);font-size:12px">Sin agendar</span>';
+  const [tagCls, tagLbl] = _cliEstado(p);
+  const nCitas = p.citas - p.canceladas;
+  const safeAttr = escHtml(p.nombre);
+  const wa = _waLink(p.tel, p.nombre);
+  const waBtn = wa ? `<a class="cli-wa" href="${wa}" target="_blank" rel="noopener" title="Escribir por WhatsApp" onclick="event.stopPropagation()">${_WA_SVG}</a>` : '';
+  return `<tr data-nombre="${safeAttr}" data-ini="${escHtml(ini)}" onclick="openFichaFromRow(this)" style="cursor:pointer">
+    <td><div class="tdn"><div class="tav">${escHtml(ini)}</div><div style="min-width:0">${escHtml(p.nombre)}${_cliChipsHTML(p.etiquetas)}</div></div></td>
+    <td>${contacto}</td>
+    <td>${ultimaTd}</td>
+    <td>${proxTd}</td>
+    <td><span class="tag ${nCitas>=2?'tg':'tp'}">${nCitas} cita${nCitas!==1?'s':''}</span></td>
+    <td style="font-family:var(--mono);font-weight:500;color:var(--t1)">$${p.gasto.toLocaleString('es-CL')}</td>
+    <td><span class="tag ${tagCls}">${tagLbl}</span></td>
+    <td style="text-align:right;white-space:nowrap">${waBtn}<button class="btn-sm" onclick="event.stopPropagation();openFichaFromRow(this.closest('tr'))">Ver ficha</button></td>
+  </tr>`;
+}
+function _cliRefreshTagFilter() {
+  const sel = document.getElementById('fav-etiqueta');
+  if (!sel) return;
+  const cuenta = {};
+  (window._clientesLista || []).forEach(p => (p.etiquetas || []).forEach(t => { cuenta[t] = (cuenta[t]||0) + 1; }));
+  const tags = Object.keys(cuenta).sort((a,b) => a.localeCompare(b, 'es'));
+  const actual = sel.value;
+  sel.innerHTML = '<option value="">Todas las etiquetas</option>' + tags.map(t => `<option value="${escHtml(t)}">${escHtml(t)} (${cuenta[t]})</option>`).join('');
+  sel.value = tags.includes(actual) ? actual : '';
+  sel.style.display = tags.length ? '' : 'none';
+}
+// Link wa.me con número chileno normalizado y saludo con el nombre
+function _waNumero(tel) {
+  let d = String(tel || '').replace(/\D/g, '');
+  if (!d) return '';
+  if (d.startsWith('00')) d = d.slice(2);
+  if (d.length === 9 && d.startsWith('9')) d = '56' + d;
+  else if (d.length === 8) d = '569' + d;
+  return d.length >= 10 && d.length <= 15 ? d : '';
+}
+function _waLink(tel, nombre) {
+  const n = _waNumero(tel);
+  if (!n) return '';
+  const primer = String(nombre || '').trim().split(/\s+/)[0] || '';
+  const txt = primer ? `Hola ${primer.charAt(0).toUpperCase() + primer.slice(1).toLowerCase()}, ` : 'Hola, ';
+  return `https://wa.me/${n}?text=${encodeURIComponent(txt)}`;
+}
+function setClienteSegmento(seg) {
+  const sel = document.getElementById('fav-estado');
+  if (sel) sel.value = seg;
+  aplicarFiltrosAvanzados();
 }
 
 function sbBuildClientesList(q) {
@@ -16725,11 +17047,12 @@ function sbBuildClientesList(q) {
     const cells = r.querySelectorAll('td');
     const av    = r.querySelector('.tav')?.textContent || '?';
     const tdn   = cells[0]?.querySelector('.tdn');
-    const name  = tdn ? (tdn.textContent || '').replace(av, '').trim() || '—' : cells[0]?.textContent?.trim() || '—';
-    const email = cells[1]?.textContent?.trim() || '';
-    return `<div onclick="sbSelectCliente(this)" data-name="${name.replace(/"/g,'&quot;')}" style="display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;border-radius:var(--r);transition:background .1s" onmouseover="this.style.background='var(--adim)'" onmouseout="this.style.background=''">
-      <div style="width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--a),var(--a3));display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;color:#fff;flex-shrink:0">${av}</div>
-      <div style="min-width:0"><div style="font-size:12px;font-weight:500;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${name}</div>${email?`<div style="font-size:10px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${email}</div>`:''}</div>
+    const name  = r.dataset.nombre || (tdn ? (tdn.textContent || '').replace(av, '').trim() || '—' : cells[0]?.textContent?.trim() || '—');
+    const _pd   = window._clientesDataMap?.[r.dataset.nombre || ''];
+    const email = _pd ? (_pd.email || _pd.tel || '') : (cells[1]?.textContent?.trim() || '');
+    return `<div onclick="sbSelectCliente(this)" data-name="${escHtml(name)}" style="display:flex;align-items:center;gap:8px;padding:7px 10px;cursor:pointer;border-radius:var(--r);transition:background .1s" onmouseover="this.style.background='var(--adim)'" onmouseout="this.style.background=''">
+      <div style="width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--a),var(--a3));display:flex;align-items:center;justify-content:center;font-size:8px;font-weight:700;color:#fff;flex-shrink:0">${escHtml(av)}</div>
+      <div style="min-width:0"><div style="font-size:12px;font-weight:500;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(name)}</div>${email?`<div style="font-size:10px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(email)}</div>`:''}</div>
     </div>`;
   }).join('') || `<div style="padding:12px 10px;font-size:12px;color:var(--t3)">Sin resultados</div>`;
 }
@@ -17498,6 +17821,12 @@ function actualizarBadgeNav() {
 }
 
 // ── Abrir conversación ────────────────────────────────────────────────────────
+// Abrir una conversación desde fuera de la bandeja (ej. ficha del cliente)
+window.bandejaAbrirPorId = async function(id) {
+  if (!_bConvs.some(c => String(c.id) === String(id))) await cargarConversaciones();
+  if (_bConvs.some(c => String(c.id) === String(id))) { await abrirConversacion(_bConvs.find(c => String(c.id) === String(id)).id); return true; }
+  return false;
+};
 window.abrirConversacion = async function(id) {
   _bConvActual = _bConvs.find(c => c.id === id);
   if (!_bConvActual) return;
