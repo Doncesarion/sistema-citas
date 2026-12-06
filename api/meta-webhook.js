@@ -1,3 +1,4 @@
+import { procesarEstadosWa } from '../lib/wa-estados.js';
 import crypto from 'crypto';
 import { waitUntil } from '@vercel/functions';
 const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
@@ -245,6 +246,10 @@ export default async function handler(req, res) {
 
   // Log diagnóstico para entender qué llega desde Meta
   console.log('[meta-webhook/incoming]', 'object:', body.object, '| entry_id:', body.entry?.[0]?.id, '| has_messaging:', !!body.entry?.[0]?.messaging?.[0]);
+
+  // Estados de entrega de WhatsApp (enviado/entregado/leído/fallido) → ticks en la bandeja.
+  // No retorna: el resto del handler sigue procesando el webhook como antes.
+  if (body.object === 'whatsapp_business_account') await procesarEstadosWa(body);
 
   // ── Parsear mensaje según canal ───────────────────────────────────────────
   let canal, canal_user_id, canal_user_name, mensaje, channelKey, channelValue;

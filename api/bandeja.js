@@ -1,3 +1,4 @@
+import { WA_GRAPH, VENTANA_MS, explicarErrorWa } from '../lib/wa-estados.js';
 import crypto from 'crypto';
 
 const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
@@ -9,6 +10,40 @@ function incUso(supaKey, cliente_id, campo) {
     headers: { apikey: supaKey, Authorization: `Bearer ${supaKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_cliente_id: cliente_id, p_mes: mes, p_campo: campo })
   }).catch(() => {});
+}
+
+// Último mensaje entrante del contacto (en cualquiera de sus conversaciones del canal).
+// Sirve para saber si sigue abierta la ventana de 24 h de WhatsApp.
+async function ultimoEntrante(sh, cliente_id, conv) {
+  try {
+    const rc = await fetch(
+      `${SUPABASE_URL}/rest/v1/conversaciones?cliente_id=eq.${cliente_id}&canal=eq.${encodeURIComponent(conv.canal)}&canal_user_id=eq.${encodeURIComponent(conv.canal_user_id)}&select=id`,
+      { headers: sh }
+    );
+    const convs = await rc.json();
+    const ids = (Array.isArray(convs) ? convs.map(c => c.id) : []).concat(conv.id);
+    const rm = await fetch(
+      `${SUPABASE_URL}/rest/v1/mensajes?conversacion_id=in.(${[...new Set(ids)].join(',')})&rol=eq.usuario&order=created_at.desc&limit=1&select=created_at`,
+      { headers: sh }
+    );
+    const [m] = await rm.json();
+    return m?.created_at || null;
+  } catch (_) { return null; }
+}
+
+function infoVentana(ultimoAt) {
+  const t = ultimoAt ? new Date(ultimoAt).getTime() : 0;
+  const cierra = t ? t + VENTANA_MS : 0;
+  return {
+    abierta: !!t && cierra > Date.now(),
+    ultimo_entrante_at: ultimoAt || null,
+    cierra_at: cierra ? new Date(cierra).toISOString() : null
+  };
+}
+
+// Arma el texto visible de una plantilla reemplazando {{1}}, {{2}}… por las variables.
+function textoPlantilla(cuerpo, variables) {
+  return String(cuerpo || '').replace(/\{\{(\d+)\}\}/g, (_, n) => variables[Number(n) - 1] ?? `{{${n}}}`);
 }
 
 function verifySessionToken(token) {
@@ -92,6 +127,123 @@ export default async function handler(req, res) {
       mensajes_wa_limite: cli?.mensajes_wa_limite || 0,
       mensajes_wa_extra:  cli?.mensajes_wa_extra  || 0
     });
+  }
+
+  // ── GET ?action=por-retomar — conversaciones que conviene retomar (seguimiento comercial) ─
+  // Motivos, en orden de prioridad:
+  //   sin_responder        el contacto escribió y nadie le respondió (>30 min)
+  //   fallido              tu último mensaje de WhatsApp no le llegó
+  //   leido_sin_respuesta  leyó tu último mensaje hace >24 h y no respondió
+  //   no_leido             le llegó hace >24 h pero no lo ha leído
+  //   se_enfrio            el último mensaje fue tuyo o del bot hace >24 h y no siguió
+  // Se excluyen conversaciones cerradas, leads agendados/perdidos y lo de hace más de 45 días.
+  if (req.method === 'GET' && req.query.action === 'por-retomar') {
+    const ahoraMs = Date.now();
+    const desde = new Date(ahoraMs - 45 * 864e5).toISOString();
+    const rc = await fetch(
+      `${SUPABASE_URL}/rest/v1/conversaciones?cliente_id=eq.${cliente_id}&estado=neq.cerrado&ultimo_mensaje_at=gte.${desde}&select=id,canal,canal_user_id&limit=500`,
+      { headers: sh }
+    );
+    const convs = await rc.json();
+    if (!Array.isArray(convs) || !convs.length) return res.status(200).json({ items: [] });
+
+    // Mensajes recientes del negocio (paginado: Supabase entrega máx. 1000 filas por consulta)
+    const leerMsgs = async (conEstado) => {
+      const cols = 'conversacion_id,rol,created_at' + (conEstado ? ',wa_estado,wa_estado_at' : '');
+      const out = [];
+      for (let page = 0; page < 4; page++) {
+        const r = await fetch(
+          `${SUPABASE_URL}/rest/v1/mensajes?cliente_id=eq.${cliente_id}&created_at=gte.${desde}&order=created_at.desc&select=${cols}&offset=${page * 1000}&limit=1000`,
+          { headers: sh }
+        );
+        if (!r.ok) { if (conEstado && page === 0) return null; break; }
+        const d = await r.json();
+        out.push(...d);
+        if (d.length < 1000) break;
+      }
+      return out;
+    };
+    const msgs = (await leerMsgs(true)) || (await leerMsgs(false)) || [];
+
+    const ultimo = {};      // conv_id → último mensaje (cualquier rol)
+    const ultimoIn = {};    // conv_id → último mensaje del contacto
+    for (const m of msgs) { // vienen de más nuevo a más viejo
+      if (!ultimo[m.conversacion_id]) ultimo[m.conversacion_id] = m;
+      if (m.rol === 'usuario' && !ultimoIn[m.conversacion_id]) ultimoIn[m.conversacion_id] = m;
+    }
+
+    // Leads ya ganados o perdidos no se proponen
+    const excluidos = new Set();
+    try {
+      const rl = await fetch(`${SUPABASE_URL}/rest/v1/leads?cliente_id=eq.${cliente_id}&estado=in.(agendado,perdido)&select=canal,canal_user_id&limit=1000`, { headers: sh });
+      const ld = await rl.json();
+      if (Array.isArray(ld)) ld.forEach(l => excluidos.add(`${l.canal}|${l.canal_user_id}`));
+    } catch (_) {}
+
+    const H = 36e5;
+    const items = [];
+    for (const c of convs) {
+      if (excluidos.has(`${c.canal}|${c.canal_user_id}`)) continue;
+      const m = ultimo[c.id];
+      if (!m) continue;
+      const edad = ahoraMs - new Date(m.created_at).getTime();
+      let motivo = null, prioridad = 9;
+      if (m.rol === 'usuario') {
+        if (edad > 0.5 * H) { motivo = 'sin_responder'; prioridad = 1; }
+      } else if (m.wa_estado === 'fallido') {
+        motivo = 'fallido'; prioridad = 2;
+      } else if (edad > 24 * H) {
+        if (m.wa_estado === 'leido')          { motivo = 'leido_sin_respuesta'; prioridad = 3; }
+        else if (m.wa_estado === 'entregado') { motivo = 'no_leido'; prioridad = 4; }
+        else                                  { motivo = 'se_enfrio'; prioridad = 5; }
+      }
+      if (!motivo) continue;
+      const vIn = ultimoIn[c.id]?.created_at || null;
+      items.push({
+        conversacion_id: c.id, canal: c.canal, motivo, prioridad,
+        desde: m.created_at,
+        ventana_abierta: c.canal === 'whatsapp' ? infoVentana(vIn).abierta : null
+      });
+    }
+    items.sort((a, b) => a.prioridad - b.prioridad || (a.desde < b.desde ? 1 : -1));
+    return res.status(200).json({ items });
+  }
+
+  // ── GET ?action=wa-plantillas — plantillas aprobadas de la cuenta de WhatsApp ─
+  if (req.method === 'GET' && req.query.action === 'wa-plantillas') {
+    const rk = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=canales_meta&limit=1`, { headers: sh });
+    const [cli] = await rk.json();
+    const meta = cli?.canales_meta || {};
+    if (!meta.wa_token || !meta.wa_waba_id) {
+      return res.status(400).json({ error: 'Falta conectar WhatsApp (no hay cuenta de WhatsApp Business guardada).' });
+    }
+    try {
+      const gr = await fetch(
+        `https://graph.facebook.com/${WA_GRAPH()}/${meta.wa_waba_id}/message_templates?fields=name,language,status,category,components&limit=100`,
+        { headers: { Authorization: `Bearer ${meta.wa_token}` } }
+      );
+      const gd = await gr.json();
+      if (!gr.ok) return res.status(502).json({ error: gd?.error?.message || 'No se pudieron leer las plantillas' });
+      const plantillas = (gd.data || [])
+        .filter(t => t.status === 'APPROVED')
+        .map(t => {
+          const comps  = t.components || [];
+          const body   = comps.find(c => c.type === 'BODY')?.text || '';
+          const header = comps.find(c => c.type === 'HEADER');
+          const vars   = Math.max(0, ...(body.match(/\{\{(\d+)\}\}/g) || []).map(x => Number(x.replace(/\D/g, ''))));
+          return {
+            nombre: t.name, idioma: t.language, categoria: t.category, cuerpo: body, variables: vars,
+            // Plantillas con encabezado de imagen/video/documento o variables en el encabezado no se pueden enviar desde aquí
+            // ni las que usan variables con nombre ({{nombre}}) o botones con URL variable.
+            soportada: (!header || (header.format === 'TEXT' && !/\{\{/.test(header.text || '')))
+              && !/\{\{\s*[a-z_]/i.test(body)
+              && !comps.some(c => c.type === 'BUTTONS' && (c.buttons || []).some(b => /\{\{/.test(b.url || '')))
+          };
+        });
+      return res.status(200).json({ plantillas });
+    } catch (e) {
+      return res.status(502).json({ error: 'Error de red: ' + e.message });
+    }
   }
 
   // ── GET ?id=xxx — mensajes de una conversación ────────────────────────────
@@ -223,9 +375,13 @@ export default async function handler(req, res) {
     if (msgs.length === 0) {
       console.log(`[bandeja] conv ${conv_id} sin mensajes — canal:${conv.canal} canal_user_id:${conv.canal_user_id}`);
     }
+    const wa_ventana = conv.canal === 'whatsapp'
+      ? infoVentana(msgs.filter(m => m.rol === 'usuario').map(m => m.created_at).sort().pop() || await ultimoEntrante(sh, cliente_id, conv))
+      : null;
     return res.status(200).json({
       conversacion: { ...conv, pausa_bot },
-      mensajes: msgs
+      mensajes: msgs,
+      wa_ventana
     });
   }
 
@@ -274,8 +430,16 @@ export default async function handler(req, res) {
 
   // ── POST — enviar mensaje manual desde admin ──────────────────────────────
   if (req.method === 'POST' && !req.query.action) {
-    const { conversacion_id, contenido } = req.body || {};
-    const contenidoLimitado = contenido?.trim().slice(0, 4096);
+    const { conversacion_id, contenido, plantilla } = req.body || {};
+    // plantilla (solo WhatsApp): { nombre, idioma, cuerpo, variables: [] } — para escribir fuera de la ventana de 24 h
+    const plantillaOk = plantilla && /^[a-z0-9_]{1,512}$/.test(plantilla.nombre || '') && /^[A-Za-z_]{2,8}$/.test(plantilla.idioma || '');
+    const plantillaVars = plantillaOk && Array.isArray(plantilla.variables)
+      ? plantilla.variables.slice(0, 20).map(v => String(v ?? '').trim().slice(0, 1000)) : [];
+    if (plantilla && !plantillaOk) return res.status(400).json({ error: 'Plantilla inválida' });
+    if (plantillaOk && plantillaVars.some(v => !v)) return res.status(400).json({ error: 'Completa todas las variables de la plantilla' });
+    const contenidoLimitado = plantillaOk
+      ? (textoPlantilla(plantilla.cuerpo, plantillaVars).trim() || `[Plantilla ${plantilla.nombre}]`).slice(0, 4096)
+      : contenido?.trim().slice(0, 4096);
     const _convIdRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (!conversacion_id || !_convIdRe.test(conversacion_id) || !contenidoLimitado) {
       return res.status(400).json({ error: 'Datos incompletos' });
@@ -323,14 +487,39 @@ export default async function handler(req, res) {
           }
         }
       }
-    } else if (accessToken) {
+    }
+
+    if (plantillaOk && canal !== 'whatsapp') return res.status(400).json({ error: 'Las plantillas solo existen en WhatsApp' });
+
+    // WhatsApp acepta el texto libre aunque hayan pasado 24 h, pero después lo marca como fallido
+    // (error 131047) y no le llega al contacto. Por eso lo frenamos aquí y pedimos una plantilla.
+    if (canal === 'whatsapp' && accessToken && !plantillaOk) {
+      const v = infoVentana(await ultimoEntrante(sh, cliente_id, conv));
+      if (!v.abierta) {
+        return res.status(409).json({
+          error: v.ultimo_entrante_at
+            ? 'Pasaron más de 24 h desde el último mensaje de este contacto. WhatsApp solo permite escribirle con una plantilla aprobada.'
+            : 'Este contacto nunca te ha escrito. WhatsApp solo permite iniciar la conversación con una plantilla aprobada.',
+          codigo: 'ventana_cerrada', wa_ventana: v
+        });
+      }
+    }
+
+    let waMessageId = null;
+    if (canal !== 'attia' && accessToken) {
       try {
         let metaRes;
         if (canal === 'whatsapp') {
-          metaRes = await fetch(`https://graph.facebook.com/v20.0/${channelId}/messages`, {
+          const waBody = plantillaOk
+            ? { messaging_product: 'whatsapp', to: canal_user_id, type: 'template', template: {
+                name: plantilla.nombre, language: { code: plantilla.idioma },
+                ...(plantillaVars.length ? { components: [{ type: 'body', parameters: plantillaVars.map(text => ({ type: 'text', text })) }] } : {})
+              } }
+            : { messaging_product: 'whatsapp', to: canal_user_id, type: 'text', text: { body: contenidoLimitado } };
+          metaRes = await fetch(`https://graph.facebook.com/${WA_GRAPH()}/${channelId}/messages`, {
             method: 'POST',
             headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ messaging_product: 'whatsapp', to: canal_user_id, type: 'text', text: { body: contenidoLimitado } })
+            body: JSON.stringify(waBody)
           });
         } else if (canal === 'instagram') {
           // Instagram DM via Messenger Platform (Page token requerido)
@@ -353,10 +542,16 @@ export default async function handler(req, res) {
           const metaMsg = errObj?.error?.message || errTxt;
           const metaCode = errObj?.error?.code;
           // Código 10 = ventana 24h cerrada (Messenger/IG)
-          const userMsg = metaCode === 10 || (metaMsg || '').toLowerCase().includes('outside of allowed window')
+          const userMsg = canal === 'whatsapp'
+            ? explicarErrorWa(errObj?.error)
+            : metaCode === 10 || (metaMsg || '').toLowerCase().includes('outside of allowed window')
             ? 'Ventana de 24 h cerrada — el usuario debe escribirte primero para que puedas responderle.'
             : `Error al enviar al canal: ${metaMsg}`;
           return res.status(502).json({ error: userMsg, detalle: errTxt, metaCode });
+        }
+        if (canal === 'whatsapp') {
+          const okData = await metaRes.json().catch(() => ({}));
+          waMessageId = okData?.messages?.[0]?.id || null;
         }
         incUso(process.env.SUPABASE_SERVICE_KEY, cliente_id, 'mensajes_wa_agente');
       } catch (e) {
@@ -384,11 +579,25 @@ export default async function handler(req, res) {
       } catch (_) {}
     })();
 
+    // Guardar el mensaje con su wamid (para los ticks). Si aún no se corrió
+    // supabase/mensajes_estado_wa.sql, reintenta sin las columnas nuevas para no perder el mensaje.
+    const guardarMensaje = (async () => {
+      const base = { conversacion_id, cliente_id, rol: 'admin', contenido: contenidoLimitado, visto: true };
+      const extra = waMessageId
+        ? { wa_message_id: waMessageId, wa_estado: 'enviado', wa_estado_at: ahora, ...(plantillaOk ? { wa_plantilla: plantilla.nombre } : {}) }
+        : null;
+      const post = row => fetch(`${SUPABASE_URL}/rest/v1/mensajes`, {
+        method: 'POST', headers: { ...shJ, Prefer: 'return=minimal' }, body: JSON.stringify(row)
+      });
+      const r1 = await post(extra ? { ...base, ...extra } : base);
+      if (!r1.ok && extra) {
+        console.error('[bandeja] insert con estado WA falló, reintento sin columnas wa_*:', await r1.text());
+        await post(base);
+      }
+    })();
+
     await Promise.all([
-      fetch(`${SUPABASE_URL}/rest/v1/mensajes`, {
-        method: 'POST', headers: { ...shJ, Prefer: 'return=minimal' },
-        body: JSON.stringify({ conversacion_id, cliente_id, rol: 'admin', contenido: contenidoLimitado, visto: true })
-      }),
+      guardarMensaje,
       fetch(`${SUPABASE_URL}/rest/v1/conversaciones?id=eq.${conversacion_id}`, {
         method: 'PATCH', headers: { ...shJ, Prefer: 'return=minimal' },
         body: JSON.stringify({ ultimo_mensaje: contenidoLimitado.slice(0, 120), ultimo_mensaje_at: ahora })
@@ -396,7 +605,10 @@ export default async function handler(req, res) {
       appendAgentToHistory
     ]);
 
-    return res.status(200).json({ ok: true, created_at: ahora });
+    return res.status(200).json({
+      ok: true, created_at: ahora, contenido: contenidoLimitado,
+      wa_message_id: waMessageId, wa_estado: waMessageId ? 'enviado' : null
+    });
   }
 
   // ── GET ?action=test-meta&psid=xxx — diagnóstico de token Messenger ──────────
