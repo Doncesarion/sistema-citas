@@ -576,7 +576,8 @@
   <div class="modal" style="max-width:460px">
     <div class="modal-title">Emitir factura <span style="font-size:11px;color:#9ca3af;font-weight:400;margin-left:4px">attempo → cliente</span></div>
     <input type="hidden" id="dte-sub-cliente-id">
-    <p id="dte-sub-nombre" style="margin:0 0 16px;font-size:14px;color:var(--gray-500)"></p>
+    <p id="dte-sub-nombre" style="margin:0 0 10px;font-size:14px;color:var(--gray-500)"></p>
+    <div id="dte-sub-ambiente-banner" style="display:none;padding:8px 12px;border-radius:8px;font-size:12px;margin-bottom:14px;line-height:1.5"></div>
     <div class="form-group">
       <label class="form-label">RUT receptor</label>
       <input class="form-input" type="text" id="dte-sub-rut" placeholder="12.345.678-9">
@@ -2360,20 +2361,55 @@ async function abrirModalDteSub(clienteId, nombre, tipoPlan, plan) {
   document.getElementById('dte-sub-giro').value = '';
   document.getElementById('dte-sub-periodo').value = '';
   document.getElementById('dte-sub-resultado').style.display = 'none';
+  document.getElementById('dte-sub-ambiente-banner').style.display = 'none';
   document.getElementById('dte-sub-guardar').checked = true;
+  document.getElementById('dte-sub-btn').disabled = false;
+  document.getElementById('dte-sub-btn').innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Emitir factura';
 
   const monto = PRECIOS_DTE[tipoPlan] || null;
   document.getElementById('dte-sub-monto').value = monto || '';
 
-  try {
-    const r = await fetch(`/api/dte?action=get_receptor&receptor_id=${clienteId}`, {
-      headers: { 'x-sa-token': getSaToken() }
-    });
-    const data = await r.json();
-    if (data?.rut)         document.getElementById('dte-sub-rut').value = data.rut;
-    if (data?.razon_social) document.getElementById('dte-sub-razon').value = data.razon_social;
-    if (data?.giro)        document.getElementById('dte-sub-giro').value = data.giro;
-  } catch(_) {}
+  const tok = getSaToken();
+
+  // Cargar ambiente DTE de ATTEMPO y datos del receptor en paralelo
+  const [cfgRes, recRes] = await Promise.allSettled([
+    fetch('/api/dte?action=attempo_config', { headers: { 'x-sa-token': tok } }).then(r => r.json()),
+    fetch(`/api/dte?action=get_receptor&receptor_id=${clienteId}`, { headers: { 'x-sa-token': tok } }).then(r => r.json()),
+  ]);
+
+  const cfg = cfgRes.status === 'fulfilled' ? cfgRes.value : null;
+  const rec = recRes.status === 'fulfilled' ? recRes.value : null;
+
+  if (rec?.rut)          document.getElementById('dte-sub-rut').value = rec.rut;
+  if (rec?.razon_social) document.getElementById('dte-sub-razon').value = rec.razon_social;
+  if (rec?.giro)         document.getElementById('dte-sub-giro').value = rec.giro;
+
+  const banner = document.getElementById('dte-sub-ambiente-banner');
+  if (cfg?.configurado) {
+    const esProd = cfg.ambiente === 'produccion';
+    banner.style.display = 'block';
+    banner.style.background = esProd ? '#fef2f2' : '#fffbeb';
+    banner.style.border = esProd ? '1px solid #fecaca' : '1px solid #fde68a';
+    banner.style.color = esProd ? '#dc2626' : '#92400e';
+    const folios = cfg.folios_restantes;
+    banner.innerHTML = esProd
+      ? `⚠️ <strong>PRODUCCIÓN REAL</strong> — La factura se enviará al SII con validez tributaria. Folios disponibles: ${folios}.<br><span style="font-size:11px">Para pruebas, cambia a Certificación desde el panel de attempo → Configuración → Facturación.</span>`
+      : `🟡 <strong>Certificación (prueba)</strong> — No tiene validez tributaria real. Folios disponibles: ${folios}.`;
+    if (!cfg.tiene_cert || !cfg.tiene_caf) {
+      banner.style.background = '#fef2f2';
+      banner.style.border = '1px solid #fecaca';
+      banner.style.color = '#dc2626';
+      banner.innerHTML = `❌ ATTEMPO SPA no tiene ${!cfg.tiene_cert ? 'certificado digital' : 'CAF tipo 33'} activo. Configúralo primero.`;
+      document.getElementById('dte-sub-btn').disabled = true;
+    }
+  } else {
+    banner.style.display = 'block';
+    banner.style.background = '#fef2f2';
+    banner.style.border = '1px solid #fecaca';
+    banner.style.color = '#dc2626';
+    banner.innerHTML = '❌ ATTEMPO SPA no tiene configuración DTE. Configúrala en el panel de attempo → Configuración → Facturación.';
+    document.getElementById('dte-sub-btn').disabled = true;
+  }
 
   abrirModal('modal-dte-sub');
 }

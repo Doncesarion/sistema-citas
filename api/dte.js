@@ -376,6 +376,29 @@ export default async function handler(req, res) {
       return res.status(200).json(await r.json().catch(() => []));
     }
 
+    // ── GET attempo_config — estado DTE de ATTEMPO SPA (superadmin) ──────────
+    if (req.method === 'GET' && action === 'attempo_config') {
+      if (!verifySaToken(req)) return res.status(401).json({ error: 'No autorizado' });
+      const cfgR = await fetch(`${SUPABASE_URL}/rest/v1/dte_config?rut=ilike.*78442211*&limit=1`, { headers: sh });
+      const [cfg] = await cfgR.json().catch(() => []);
+      if (!cfg) return res.status(200).json({ configurado: false });
+      const attempoCid = cfg.cliente_id;
+      const [cafRows, certRows] = await Promise.all([
+        fetch(`${SUPABASE_URL}/rest/v1/dte_cafs?cliente_id=eq.${attempoCid}&tipo_documento=eq.33&activo=eq.true&limit=1`, { headers: sh }).then(r => r.json()).catch(() => []),
+        fetch(`${SUPABASE_URL}/rest/v1/dte_certificados?cliente_id=eq.${attempoCid}&activo=eq.true&limit=1`, { headers: sh }).then(r => r.json()).catch(() => []),
+      ]);
+      const caf  = cafRows[0]  || null;
+      const cert = certRows[0] || null;
+      return res.status(200).json({
+        configurado:      true,
+        ambiente:         cfg.ambiente || 'certificacion',
+        rut:              cfg.rut,
+        tiene_cert:       !!cert,
+        tiene_caf:        !!(caf && caf.folio_siguiente <= caf.folio_hasta),
+        folios_restantes: caf ? (caf.folio_hasta - caf.folio_siguiente + 1) : 0,
+      });
+    }
+
     // ── GET get_receptor — datos de facturación del cliente (superadmin) ─────
     if (req.method === 'GET' && action === 'get_receptor') {
       if (!verifySaToken(req)) return res.status(401).json({ error: 'No autorizado' });
