@@ -389,6 +389,44 @@ export default async function handler(req, res) {
     const overrideId = req.headers['x-override-cliente-id'];
     if (s.rol === 'superadmin' && overrideId && /^[0-9a-f-]{36}$/i.test(overrideId)) cliente_id = overrideId;
 
+    // — PATCH CRM del paciente: etiquetas y notas internas (guardadas en el perfil, no en la cita) —
+    if (req.query.action === 'crm_paciente') {
+      const body = req.body || {};
+      const nombre = String(body.nombre || '').trim().slice(0, 120);
+      if (!nombre) return res.status(400).json({ error: 'nombre requerido' });
+      const datos = { updated_at: new Date().toISOString() };
+      if (Array.isArray(body.etiquetas)) {
+        const vistas = new Set();
+        datos.etiquetas = body.etiquetas
+          .map(t => String(t || '').replace(/[<>"]/g, '').trim().slice(0, 24))
+          .filter(t => t && !vistas.has(t.toLowerCase()) && vistas.add(t.toLowerCase()))
+          .slice(0, 12);
+      }
+      if (typeof body.notas_crm === 'string') {
+        datos.notas_crm = body.notas_crm.slice(0, 5000);
+        datos.notas_crm_at = new Date().toISOString();
+      }
+      if (!('etiquetas' in datos) && !('notas_crm' in datos)) return res.status(400).json({ error: 'Nada que guardar' });
+      try {
+        const hdr = { ...sh, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+        const checkR = await fetch(`${SUPABASE_URL}/rest/v1/pacientes?cliente_id=eq.${cliente_id}&nombre=ilike.${encodeURIComponent(nombre)}&select=id&limit=1`, { headers: sh });
+        const existing = await checkR.json().catch(() => []);
+        const w = (Array.isArray(existing) && existing.length)
+          ? await fetch(`${SUPABASE_URL}/rest/v1/pacientes?id=eq.${existing[0].id}`, { method: 'PATCH', headers: hdr, body: JSON.stringify(datos) })
+          : await fetch(`${SUPABASE_URL}/rest/v1/pacientes`, { method: 'POST', headers: hdr, body: JSON.stringify({ cliente_id, nombre, ...datos }) });
+        if (!w.ok) {
+          const e = await w.json().catch(() => ({}));
+          console.error('crm_paciente:', w.status, e);
+          // 42703 = columna inexistente: falta ejecutar supabase/crm_pacientes.sql
+          return res.status(e?.code === '42703' || e?.code === 'PGRST204' ? 501 : 500).json({ error: 'No se pudo guardar', code: e?.code });
+        }
+        return res.json({ ok: true, etiquetas: datos.etiquetas });
+      } catch (e) {
+        console.error('crm_paciente exception:', e.message);
+        return res.status(500).json({ error: 'Error interno' });
+      }
+    }
+
     if (req.query.action === 'update_paciente') {
       const body = req.body || {};
       const nombreActual = String(body.nombre_actual || '').trim();
@@ -828,6 +866,18 @@ export default async function handler(req, res) {
         return res.status(200).json(results);
       } catch(e) {
         return res.status(500).json({ error: 'Error interno' });
+      }
+    }
+
+    // — GET etiquetas de todos los pacientes (para la lista de clientes del CRM) —
+    if (req.query.action === 'pacientes_crm') {
+      try {
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/pacientes?cliente_id=eq.${cliente_id}&select=nombre,etiquetas&limit=5000`, { headers: sh });
+        if (!r.ok) return res.status(200).json([]); // columna aún no creada: la lista funciona sin etiquetas
+        const data = await r.json();
+        return res.status(200).json(Array.isArray(data) ? data.filter(p => Array.isArray(p.etiquetas) && p.etiquetas.length) : []);
+      } catch (e) {
+        return res.status(200).json([]);
       }
     }
 
