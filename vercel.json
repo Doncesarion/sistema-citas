@@ -1,7 +1,8 @@
 {
   "functions": {
     "api/meta-webhook.js": { "maxDuration": 60 },
-    "api/bot-chat.js":     { "maxDuration": 60 }
+    "api/bot-chat.js":     { "maxDuration": 60 },
+    "api/ai-chat.js":      { "maxDuration": 60 }
   },
   "crons": [
     { "path": "/api/send-email", "schedule": "0 11 * * *" },
@@ -16,12 +17,12 @@
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
         { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
         { "key": "Strict-Transport-Security", "value": "max-age=63072000; includeSubDomains; preload" },
-        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.supabase.co https://xztqawulvrtjvtfixofy.supabase.co https://*.fbsbx.com https://*.cdninstagram.com https://*.fbcdn.net https://app.attempo.cl https://api.qrserver.com; connect-src 'self' https://xztqawulvrtjvtfixofy.supabase.co https://fonts.bunny.net https://www.google-analytics.com https://www.flow.cl https://sandbox.flow.cl; frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self' 'unsafe-inline' https://www.googletagmanager.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.gstatic.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.supabase.co https://xztqawulvrtjvtfixofy.supabase.co https://*.fbsbx.com https://*.cdninstagram.com https://*.fbcdn.net https://app.attempo.cl https://api.qrserver.com; frame-src https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com https://www.loom.com; connect-src 'self' https://xztqawulvrtjvtfixofy.supabase.co https://fonts.bunny.net https://www.google-analytics.com https://www.flow.cl https://sandbox.flow.cl; frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
         { "key": "X-Permitted-Cross-Domain-Policies", "value": "none" }
       ]
     },
     {
-      "source": "/(admin|superadmin|login|registro|accesos|editor|attempo-dashboard)(.*)",
+      "source": "/(admin|superadmin|login|registro|accesos|editor|attempo-dashboard|cursos|mi-curso)(.*)",
       "headers": [
         { "key": "X-Robots-Tag", "value": "noindex, nofollow" }
       ]
@@ -42,6 +43,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/api/cursos",                     "destination": "/api/ai-chat?modulo=cursos" },
     { "source": "/api/gestionar-cita",             "destination": "/api/crear-cita" },
     { "source": "/api/flow-confirm",               "destination": "/api/flow" },
     { "source": "/api/flow-return",               "destination": "/api/flow?ret=1" },
@@ -86,6 +88,9 @@
     { "source": "/cotizacion",                     "destination": "/cotizacion.html" },
     { "source": "/cotizaciones",                   "destination": "/admin.html" },
     { "source": "/contactos",                      "destination": "/admin.html" },
+    { "source": "/cursos",                         "destination": "/cursos.html" },
+    { "source": "/curso/:negocio/:curso",          "destination": "/curso.html" },
+    { "source": "/mi-curso",                       "destination": "/mi-curso.html" },
     { "source": "/trial-expirada",                 "destination": "/trial-expirada.html" },
     { "source": "/reservar/:slug",                 "destination": "/attempo-booking.html" },
     { "source": "/:slug",                          "destination": "/attempo-booking.html" }

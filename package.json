@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0",
     "@vercel/functions": "^2.0.0",
     "node-forge": "^1.4.4",
     "pdfkit": "^0.19.1",
