@@ -60,6 +60,7 @@ function resolveClienteId(req, defaultId) {
 }
 
 import { procesarCorreosTrial } from '../lib/trial.js';
+import { procesarCorreosCursos } from '../lib/cursos.js';
 
 function he(str) {
   if (!str && str !== 0) return '';
@@ -707,6 +708,8 @@ export default async function handler(req, res) {
     if (trialResult.enviados.length) console.log('send-email: trial reminders —', trialResult.enviados.length, 'enviados');
     const evalResult = await procesarEvaluaciones(sh, shJson);
     if (evalResult.enviados) console.log('send-email: evaluaciones —', evalResult.enviados, 'enviadas');
+    const cursosResult = await procesarCorreosCursos().catch(e => { console.error('send-email: cursos progress error:', e.message); return { enviados: [] }; });
+    if (cursosResult.enviados.length) console.log('send-email: cursos progress —', cursosResult.enviados.length, 'enviados');
     const confWa = await procesarConfirmacionesWa(sh);
     console.log('send-email: confirmaciones WA —', confWa.enviadas, 'enviadas,', confWa.errores.length, 'errores');
 
@@ -723,7 +726,7 @@ export default async function handler(req, res) {
       console.error('send-email: error reset WA mensual:', e.message);
     }
 
-    return res.status(200).json({ ...result, trial_reminders: trialResult.enviados, evaluaciones: evalResult.enviados, confirmaciones_wa: confWa });
+    return res.status(200).json({ ...result, trial_reminders: trialResult.enviados, evaluaciones: evalResult.enviados, cursos_progress: cursosResult.enviados.length, confirmaciones_wa: confWa });
   }
 
   if (req.method !== 'POST') return res.status(405).end();

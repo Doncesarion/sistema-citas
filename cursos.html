@@ -77,6 +77,15 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 .mc-ico{font-size:28px;margin-bottom:10px}
 .mc-t{font-size:14px;font-weight:700;color:var(--ink);margin-bottom:6px}
 .mc-d{font-size:12px;color:var(--mut);line-height:1.5}
+.stu-row{display:grid;grid-template-columns:1fr auto auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.stu-row:last-child{border-bottom:0}
+.prog-mini{height:6px;background:var(--pl);border-radius:999px;overflow:hidden;margin-top:4px;width:100%;max-width:120px}
+.prog-mini i{display:block;height:100%;border-radius:999px}
+.status-pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.sp-completado{background:#dcfce7;color:#15803d}
+.sp-bien{background:#eff6ff;color:#1d4ed8}
+.sp-lento{background:#fffbeb;color:#b45309}
+.sp-inactivo{background:#fef2f2;color:#dc2626}
 </style>
 </head>
 <body>
@@ -540,22 +549,67 @@ async function mover(i, d) {
   try { await api('reordenar', { auth: true, body: { curso_id: CURSO.id, orden: LECS.map(l => l.id) } }); } catch (e) { manejarError(e); }
 }
 
+function estadoAlumno(a, totalLecs) {
+  const completadas = (a.completadas || []).length;
+  if (totalLecs > 0 && completadas >= totalLecs) return 'completado';
+  const ahora = Date.now();
+  const ultimoAcceso = a.ultimo_acceso ? new Date(a.ultimo_acceso).getTime() : null;
+  const inscrito = new Date(a.created_at).getTime();
+  const diasSinAcceso = ultimoAcceso ? (ahora - ultimoAcceso) / 86400000 : (ahora - inscrito) / 86400000;
+  if (diasSinAcceso > 7) return 'inactivo';
+  if (!totalLecs) return 'bien';
+  const diasTranscurridos = (ahora - inscrito) / 86400000;
+  const pct = completadas / totalLecs;
+  const expectedPct = Math.min(1, diasTranscurridos / (totalLecs * 3));
+  return pct >= expectedPct * 0.7 ? 'bien' : 'lento';
+}
+async function enviarRecordatorio(id, btn) {
+  cargando(btn, true, '…');
+  try {
+    const d = await api('enviar_recordatorio', { auth: true, body: { compra_id: id } });
+    toast(d.email_enviado ? '✉ Recordatorio enviado' : 'No se pudo enviar el correo');
+  } catch (e) { manejarError(e); }
+  cargando(btn, false);
+}
 function tabAlumnos() {
-  const total = LECS.length || 1;
   $('tab').innerHTML = `<div class="card">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Alumnos</h2><button class="btn sm sec" onclick="$('am').style.display=$('am').style.display==='none'?'':'none'">+ Dar acceso manual</button></div>
+    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Alumnos (${ALUMNOS.length})</h2><button class="btn sm sec" onclick="$('am').style.display=$('am').style.display==='none'?'':'none'">+ Dar acceso manual</button></div>
     <div id="am" style="display:none;margin-top:10px" class="alert info">
       <p style="margin-bottom:8px">Útil si te pagaron por transferencia o quieres regalar el curso.</p>
       <div class="two"><input type="text" id="am-n" placeholder="Nombre"><input type="email" id="am-e" placeholder="Correo"></div>
       <div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn sm" onclick="accesoManual(this)">Dar acceso y enviar correo</button></div>
     </div>
-    ${ALUMNOS.length ? `<div style="overflow-x:auto;margin-top:12px"><table><thead><tr><th>Alumno</th><th>Pago</th><th>Avance</th><th>Último acceso</th><th></th></tr></thead><tbody>
-      ${ALUMNOS.map(a => `<tr><td><b>${esc(a.nombre)}</b><div class="mut">${esc(a.email)}${a.telefono ? ' · ' + esc(a.telefono) : ''}</div></td>
-        <td>${a.estado === 'pagado' ? clp(a.monto) : '<span class="pill">manual</span>'}</td>
-        <td>${Math.round(((a.completadas || []).length / total) * 100)}%</td>
-        <td class="mut">${a.ultimo_acceso ? new Date(a.ultimo_acceso).toLocaleDateString('es-CL') : '—'}</td>
-        <td><button class="btn ghost sm" onclick="reenviar('${a.id}', this)">Reenviar acceso</button></td></tr>`).join('')}
-    </tbody></table></div>` : '<p class="mut" style="margin-top:12px">Aún no hay alumnos. Publica el curso y comparte el link de venta.</p>'}
+    ${ALUMNOS.length ? `<div style="margin-top:16px">${ALUMNOS.map(a => {
+      const est = estadoAlumno(a, LECS.length);
+      const pct = LECS.length > 0 ? Math.round((a.completadas||[]).length / LECS.length * 100) : 0;
+      const insCount = (a.insignias||[]).length;
+      const dias = Math.round((Date.now() - new Date(a.created_at).getTime()) / 86400000);
+      const spClass = {completado:'sp-completado',bien:'sp-bien',lento:'sp-lento',inactivo:'sp-inactivo'}[est];
+      const spTxt = {completado:'Completado ✓',bien:'Al día 👍',lento:'Atrasado ⏰',inactivo:'Inactivo 💤'}[est];
+      const barColor = {completado:'#16a34a',bien:'#1d4ed8',lento:'var(--warn)',inactivo:'#dc2626'}[est];
+      return `<div class="stu-row">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            <b style="font-size:14px">${esc(a.nombre)}</b>
+            <span class="status-pill ${spClass}">${spTxt}</span>
+            ${insCount ? `<span style="font-size:11px;color:var(--mut)">${'🏅'.repeat(Math.min(insCount,4))} ${insCount} logro${insCount>1?'s':''}</span>` : ''}
+          </div>
+          <div class="mut" style="font-size:12px;margin-top:2px">${esc(a.email)}${a.telefono ? ' · '+esc(a.telefono) : ''}</div>
+          <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+            <div class="prog-mini"><i style="width:${pct}%;background:${barColor}"></i></div>
+            <span style="font-size:12px;color:var(--mut);white-space:nowrap">${pct}% · ${dias} día${dias!==1?'s':''}</span>
+          </div>
+        </div>
+        <div style="text-align:right;min-width:80px">
+          <div style="font-size:12px;color:var(--mut)">${a.estado === 'pagado' ? clp(a.monto) : 'Manual'}</div>
+          <div style="font-size:11px;color:var(--mut);margin-top:2px">${a.ultimo_acceso ? new Date(a.ultimo_acceso).toLocaleDateString('es-CL') : 'Sin acceso'}</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <button class="btn ghost sm" onclick="reenviar('${a.id}', this)" title="Reenviar link de acceso">↻ Acceso</button>
+          ${est !== 'completado' ? `<button class="btn ghost sm" onclick="enviarRecordatorio('${a.id}', this)" title="Enviar recordatorio por correo">✉ Recordar</button>` : ''}
+        </div>
+      </div>`;}).join('')}</div>`
+    : '<p class="mut" style="margin-top:12px">Aún no hay alumnos. Publica el curso y comparte el link de venta.</p>'}
   </div>`;
 }
 async function accesoManual(btn) {
