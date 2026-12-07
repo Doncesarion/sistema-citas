@@ -277,6 +277,17 @@ function tabVenta() {
     <label>Descripción / texto de venta</label><textarea id="c-desc" style="min-height:160px">${esc(c.descripcion)}</textarea>
     <label>¿Para quién es?</label><textarea id="c-para" style="min-height:70px">${esc(c.para_quien)}</textarea>
     <label>Beneficios (uno por línea)</label><textarea id="c-ben">${esc((c.beneficios || []).join('\n'))}</textarea>
+    <div style="margin-top:20px;border-top:1px solid #e5e0ff;padding-top:18px">
+      <h3 style="font-size:13px;font-weight:700;margin-bottom:12px">🎓 Certificado de finalización</h3>
+      <label style="display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:400;font-size:14px">
+        <input type="checkbox" id="c-cert" ${c.certificado_activo ? 'checked' : ''} onchange="document.getElementById('cert-txt-wrap').style.display=this.checked?'block':'none'">
+        Entregar certificado cuando el alumno complete todas las lecciones
+      </label>
+      <div id="cert-txt-wrap" style="${c.certificado_activo ? 'margin-top:12px' : 'display:none;margin-top:12px'}">
+        <label style="font-size:12px;font-weight:600">Texto personalizado del certificado <span style="color:var(--mut);font-weight:400">(opcional)</span></label>
+        <textarea id="c-cert-texto" style="min-height:70px;font-size:13px" placeholder="Ej: completó el programa completo con todas las lecciones y ejercicios prácticos">${esc(c.certificado_texto || '')}</textarea>
+      </div>
+    </div>
     <div class="row" style="margin-top:18px;justify-content:space-between">
       <button class="btn danger sm" onclick="eliminarCurso()">Eliminar curso</button>
       <button class="btn" onclick="guardarVenta(this)">Guardar cambios</button>
@@ -285,7 +296,13 @@ function tabVenta() {
 async function guardarVenta(btn) {
   cargando(btn, true, 'Guardando…');
   try {
-    const d = await api('guardar_curso', { auth: true, body: { curso: { id: CURSO.id, titulo: $('c-tit').value, subtitulo: $('c-sub').value, precio: $('c-pre').value, slug: $('c-slug').value, descripcion: $('c-desc').value, para_quien: $('c-para').value, beneficios: $('c-ben').value.split('\n'), estado: CURSO.estado } } });
+    const d = await api('guardar_curso', { auth: true, body: { curso: {
+      id: CURSO.id, titulo: $('c-tit').value, subtitulo: $('c-sub').value, precio: $('c-pre').value,
+      slug: $('c-slug').value, descripcion: $('c-desc').value, para_quien: $('c-para').value,
+      beneficios: $('c-ben').value.split('\n'), estado: CURSO.estado,
+      certificado_activo: $('c-cert')?.checked || false,
+      certificado_texto: $('c-cert-texto')?.value || ''
+    } } });
     CURSO = d.curso; toast('Guardado'); pintarCurso();
   } catch (e) { cargando(btn, false); manejarError(e); }
 }
@@ -329,6 +346,13 @@ function lecHtml(l, i) {
         <button class="btn sm" onclick="iaLeccion('${l.id}', this)">✦ Escribir con IA</button></div></div>
       <textarea class="cont" data-f="contenido" placeholder="Escribe aquí o deja que la IA lo redacte. Usa ## para subtítulos, - para listas y **negrita**." style="margin-top:6px">${esc(l.contenido)}</textarea>
       <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" data-f="es_preview" ${l.es_preview ? 'checked' : ''}> Mostrar gratis en la página de venta (lección de muestra)</label>
+      <div style="margin-top:16px;border-top:1px solid #e5e0ff;padding-top:14px">
+        <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:8px">
+          <label style="margin:0;font-size:13px;font-weight:600">📎 Archivos adjuntos</label>
+          <label class="btn sm" style="cursor:pointer">+ Subir archivo<input type="file" id="file-${l.id}" style="display:none" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg,.zip,.mp4,.mov" onchange="subirArchivo('${l.id}',this)"></label>
+        </div>
+        <div id="adj-${l.id}">${archivosHtml(l.archivos||[],l.id)}</div>
+      </div>
       <div class="row" style="justify-content:space-between;margin-top:12px">
         <button class="btn danger sm" onclick="eliminarLeccion('${l.id}')">Eliminar</button>
         <button class="btn sm" onclick="guardarLeccion('${l.id}', this)">Guardar lección</button>
@@ -338,6 +362,9 @@ function lecHtml(l, i) {
 function leerLec(id) {
   const box = $('lec-' + id), o = { id, curso_id: CURSO.id };
   box.querySelectorAll('[data-f]').forEach(el => { o[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; });
+  // preservar archivos del estado en memoria
+  const ls = LECS.find(l => l.id === id);
+  if (ls?.archivos) o.archivos = ls.archivos;
   return o;
 }
 async function guardarLeccion(id, btn) {
@@ -348,6 +375,67 @@ async function guardarLeccion(id, btn) {
     const tmp = document.createElement('div'); tmp.innerHTML = lecHtml(d.leccion, i); $('lec-' + id).replaceWith(tmp.firstElementChild);
     toast('Lección guardada');
   } catch (e) { cargando(btn, false); manejarError(e); }
+}
+
+// ── Archivos adjuntos ──────────────────────────────────────────────
+function tipoIcono(tipo) {
+  if (!tipo) return '📄';
+  if (tipo.includes('pdf')) return '📕';
+  if (tipo.includes('word')||tipo.includes('msword')||tipo.includes('document')) return '📝';
+  if (tipo.includes('excel')||tipo.includes('spreadsheet')||tipo.includes('sheet')) return '📊';
+  if (tipo.includes('powerpoint')||tipo.includes('presentation')) return '📋';
+  if (tipo.includes('image')) return '🖼️';
+  if (tipo.includes('video')) return '🎬';
+  if (tipo.includes('zip')||tipo.includes('rar')) return '📦';
+  return '📄';
+}
+function fmtBytes(b) {
+  if (!b) return '';
+  if (b < 1024) return b + ' B';
+  if (b < 1024*1024) return (b/1024).toFixed(0) + ' KB';
+  return (b/1024/1024).toFixed(1) + ' MB';
+}
+function archivosHtml(archivos, leccionId) {
+  if (!archivos.length) return '<p class="mut" style="font-size:12px">Sin archivos adjuntos.</p>';
+  return archivos.map((a, i) => `
+    <div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #f0eeff">
+      <span style="font-size:16px">${tipoIcono(a.tipo)}</span>
+      <a href="${a.url}" target="_blank" rel="noopener" style="font-size:13px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--a);text-decoration:none">${esc(a.nombre)}</a>
+      <span class="mut" style="font-size:11px;white-space:nowrap">${fmtBytes(a.bytes)}</span>
+      <button class="btn ghost sm" title="Eliminar archivo" onclick="eliminarArchivo('${leccionId}',${i})">✕</button>
+    </div>`).join('');
+}
+async function subirArchivo(leccionId, input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  if (file.size > 20*1024*1024) { toast('El archivo no puede superar los 20 MB'); input.value=''; return; }
+  const adj = $('adj-'+leccionId);
+  adj.innerHTML = '<p class="mut" style="font-size:12px">Subiendo…</p>';
+  try {
+    const r = await api('url_subida', { auth:true, body:{ leccion_id:leccionId, nombre:file.name } });
+    const up = await fetch(r.upload_url, { method:'PUT', headers:{'Content-Type':file.type||'application/octet-stream','x-upsert':'true'}, body:file });
+    if (!up.ok) throw new Error('Error al subir el archivo (' + up.status + ')');
+    const lec = LECS.find(l => l.id === leccionId);
+    if (lec) {
+      lec.archivos = [...(lec.archivos||[]), { nombre:file.name, url:r.url_publica, tipo:file.type, bytes:file.size }];
+      const d = await api('guardar_leccion', { auth:true, body:{ leccion:{ ...lec, curso_id:CURSO.id } } });
+      LECS[LECS.findIndex(l => l.id === leccionId)] = d.leccion;
+      adj.innerHTML = archivosHtml(d.leccion.archivos||[], leccionId);
+      toast('Archivo subido');
+    }
+  } catch(e) { toast(e.message || 'Error al subir el archivo'); adj.innerHTML = archivosHtml((LECS.find(l=>l.id===leccionId)?.archivos)||[], leccionId); }
+  input.value = '';
+}
+async function eliminarArchivo(leccionId, idx) {
+  const lec = LECS.find(l => l.id === leccionId);
+  if (!lec) return;
+  lec.archivos = (lec.archivos||[]).filter((_,i) => i !== idx);
+  try {
+    const d = await api('guardar_leccion', { auth:true, body:{ leccion:{ ...lec, curso_id:CURSO.id } } });
+    LECS[LECS.findIndex(l=>l.id===leccionId)] = d.leccion;
+    $('adj-'+leccionId).innerHTML = archivosHtml(d.leccion.archivos||[], leccionId);
+    toast('Archivo eliminado');
+  } catch(e) { toast('Error al eliminar'); }
 }
 async function iaLeccion(id, btn) {
   const l = leerLec(id), ta = $('lec-' + id).querySelector('[data-f=contenido]');
