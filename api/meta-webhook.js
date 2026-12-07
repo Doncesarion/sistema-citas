@@ -397,6 +397,7 @@ export default async function handler(req, res) {
   } else if (body.object === 'page' || body.object === 'instagram') {
     const messaging = body.entry?.[0]?.messaging?.[0];
     const isIg = body.object === 'instagram';
+    console.log('[webhook/meta] page/ig event:', JSON.stringify({ object: body.object, delivery: messaging?.delivery, read: messaging?.read, hasMsgText: !!messaging?.message?.text, isEcho: messaging?.message?.is_echo }));
     // Delivery receipts
     if (messaging?.delivery) {
       const SHm = { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
