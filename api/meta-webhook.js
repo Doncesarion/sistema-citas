@@ -267,7 +267,7 @@ export default async function handler(req, res) {
 
   // ── Parsear mensaje según canal ───────────────────────────────────────────
   let canal, canal_user_id, canal_user_name, mensaje, channelKey, channelValue;
-  let boton = null;
+  let boton = null, skipBot = false;
 
   if (body.object === 'whatsapp_business_account') {
     const change = body.entry?.[0]?.changes?.[0];
@@ -494,6 +494,9 @@ export default async function handler(req, res) {
     mensaje         = messaging.message.text;
     channelKey      = isIg ? 'ig_account_id' : 'fb_page_id';
     channelValue    = body.entry?.[0]?.id;
+    // Keyword de automatización de Meta Business Suite: guardar mensaje pero no activar el bot
+    // (la automatización ya envió el DM automático como respuesta)
+    if (/^(AGENDA|TRAMPA)$/i.test(mensaje.trim())) skipBot = true;
   } else {
     return res.status(200).end();
   }
@@ -715,6 +718,9 @@ export default async function handler(req, res) {
 
   // ── Responder 200 a Meta de inmediato para evitar timeout ────────────────
   res.status(200).end();
+
+  // No llamar al bot si el mensaje fue una keyword de automatización de Meta Business Suite
+  if (skipBot) return;
 
   // ── Llamar al bot IA (waitUntil mantiene la función viva hasta que el request llegue a bot-chat) ──
   waitUntil(
