@@ -503,6 +503,8 @@ body.is-dragging,body.is-dragging *{cursor:grabbing!important;user-select:none!i
 .upi-name{font-size:12px;font-weight:500;color:var(--t1);margin-bottom:2px}
 .upi-meta{font-size:11px;color:var(--t3);font-family:var(--mono)}
 .upi-badge{display:inline-flex;align-items:center;font-size:10px;padding:1px 6px;border-radius:3px;margin-top:3px;font-weight:500}
+.upi-wa-btn{display:inline-flex;align-items:center;gap:3px;font-size:10px;padding:2px 7px;border-radius:3px;margin-top:3px;margin-left:4px;background:#25D366;color:#fff;text-decoration:none;font-weight:500;vertical-align:middle}
+.upi-wa-btn:hover{background:#1ebe5d}
 .ub-ok{background:rgba(22,163,74,0.08);color:var(--green)}
 .ub-pn{background:rgba(217,119,6,0.08);color:var(--amber)}
 
@@ -14118,7 +14120,11 @@ async function cargarCitasSupabase() {
           const initials = nombre.split(' ').slice(0,2).map(w=>w[0]).join('').toUpperCase();
           const div = document.createElement('div');
           div.className = 'upi';
-          div.innerHTML = `<div class="upi-bar" style="background:var(--a)"></div><div><div class="upi-name">${nombre}</div><div class="upi-meta">${hora}${srv?' · '+srv:''}${esp?' · '+esp:''}</div><span class="upi-badge ${estado}">${estadoLbl}</span></div>`;
+          const _telRaw = (c.tel_paciente || '').replace(/[\s\-\(\)]/g, '');
+          const _tel = _telRaw ? (_telRaw.startsWith('56') ? _telRaw : '56' + _telRaw.replace(/^\+/, '')) : '';
+          const _msg = _tel ? encodeURIComponent(`Hola ${nombre}, recuerda que hoy tienes tu cita a las ${hora}${esp ? ' con ' + esp : ''}. ¡Te esperamos! 🐾`) : '';
+          const _waBtn = (_tel && c.estado !== 'done') ? `<a href="https://wa.me/${_tel}?text=${_msg}" target="_blank" rel="noopener" class="upi-wa-btn">📱 Recordar</a>` : '';
+          div.innerHTML = `<div class="upi-bar" style="background:var(--a)"></div><div><div class="upi-name">${nombre}</div><div class="upi-meta">${hora}${srv?' · '+srv:''}${esp?' · '+esp:''}</div><span class="upi-badge ${estado}">${estadoLbl}</span>${_waBtn}</div>`;
           rpSec.appendChild(div);
         });
       }
