@@ -17836,6 +17836,7 @@ function renderListaBandeja() {
         fotoUrl: latest.canal_user_photo, ultimoMensaje: latest.ultimo_mensaje,
         ultimoAt: latest.ultimo_mensaje_at,
         noLeidos: grupo.reduce((s, x) => s + (x.no_leidos || 0), 0),
+        atencion_humana: grupo.some(x => x.atencion_humana),
         grupo
       });
     } else {
@@ -17844,6 +17845,7 @@ function renderListaBandeja() {
         nombre: c.canal_user_name || c.canal_user_id || '?',
         fotoUrl: c.canal_user_photo, ultimoMensaje: c.ultimo_mensaje,
         ultimoAt: c.ultimo_mensaje_at, noLeidos: c.no_leidos || 0,
+        atencion_humana: c.atencion_humana || false,
         canales: [c.canal]
       });
     }
@@ -17872,7 +17874,8 @@ function renderListaBandeja() {
       }).join('');
       const totalUnread = item.noLeidos > 0
         ? `<span class="bitem-unread" style="margin-left:auto">${item.noLeidos > 99 ? '99+' : item.noLeidos}</span>` : '';
-      return `<div class="bitem${activa}" onclick="abrirConversacion('${item.primaryId}')">
+      const grupoLeftBorder = item.atencion_humana ? 'border-left:3px solid #8b5cf6' : '';
+      return `<div class="bitem${activa}" onclick="abrirConversacion('${item.primaryId}')" style="${grupoLeftBorder}">
         <div class="bitem-av">
           <div class="bitem-circle" style="background:${color}">${inits}${fotoHtml}</div>
         </div>
@@ -17883,7 +17886,8 @@ function renderListaBandeja() {
           </div>
           <div class="bitem-row2">
             <span class="bitem-preview">${escH(_previewMsg(item.ultimoMensaje || ''))}</span>
-            <span class="bitem-time" style="flex-shrink:0">${tiempo}</span>${totalUnread}
+            <span class="bitem-time" style="flex-shrink:0">${tiempo}</span>
+            ${item.atencion_humana ? `<span style="font-size:9px;font-weight:700;background:#8b5cf6;color:#fff;border-radius:4px;padding:1px 5px;flex-shrink:0">🤝</span>` : ''}${totalUnread}
           </div>
         </div>
       </div>`;
@@ -17896,7 +17900,10 @@ function renderListaBandeja() {
       ? `<span class="bitem-unread">${item.noLeidos > 99 ? '99+' : item.noLeidos}</span>` : '';
     const pausaBadge = item.pausa_bot
       ? `<span style="font-size:9px;font-weight:700;background:#f97316;color:#fff;border-radius:4px;padding:1px 5px;flex-shrink:0">Pendiente</span>` : '';
-    return `<div class="bitem${activa}" onclick="abrirConversacion('${item.id}')" style="${item.pausa_bot ? 'border-left:3px solid #f97316' : ''}">
+    const humanaBadge = item.atencion_humana
+      ? `<span style="font-size:9px;font-weight:700;background:#8b5cf6;color:#fff;border-radius:4px;padding:1px 5px;flex-shrink:0">🤝 Humano</span>` : '';
+    const leftBorder = item.atencion_humana ? 'border-left:3px solid #8b5cf6' : item.pausa_bot ? 'border-left:3px solid #f97316' : '';
+    return `<div class="bitem${activa}" onclick="abrirConversacion('${item.id}')" style="${leftBorder}">
       <div class="bitem-av">
         <div class="bitem-circle" style="background:${color}">${inits}${fotoHtml}</div>
         <div class="bitem-badge-ch" style="background:${chBg}">${chSvg}</div>
@@ -17908,7 +17915,7 @@ function renderListaBandeja() {
         </div>
         <div class="bitem-row2">
           <span class="bitem-preview">${escH(item.ultimoMensaje || '')}</span>
-          ${pausaBadge}${unread}
+          ${humanaBadge}${pausaBadge}${unread}
         </div>
       </div>
     </div>`;

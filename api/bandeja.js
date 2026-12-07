@@ -623,14 +623,23 @@ export default async function handler(req, res) {
     const [conv] = await rc.json();
     if (!conv) return res.status(404).json({ error: 'Conversación no encontrada' });
 
+    const sessPayload = pausaVal
+      ? { pausa_bot: true }
+      : { pausa_bot: false, pausa_bot_hasta: null };
     await fetch(
       `${SUPABASE_URL}/rest/v1/chat_sessions?cliente_id=eq.${cliente_id}&canal=eq.${encodeURIComponent(conv.canal)}&canal_user_id=eq.${encodeURIComponent(conv.canal_user_id)}`,
       {
         method: 'PATCH',
         headers: { ...shJ, Prefer: 'return=minimal' },
-        body: JSON.stringify({ pausa_bot: pausaVal })
+        body: JSON.stringify(sessPayload)
       }
     );
+    if (!pausaVal) {
+      fetch(`${SUPABASE_URL}/rest/v1/conversaciones?id=eq.${conv_id}`, {
+        method: 'PATCH', headers: { ...shJ, Prefer: 'return=minimal' },
+        body: JSON.stringify({ atencion_humana: false })
+      }).catch(() => {});
+    }
     return res.status(200).json({ ok: true, pausa_bot: pausaVal });
   }
 

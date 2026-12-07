@@ -51,6 +51,22 @@ async function checkWaQuota(cliente_id) {
 
 const REDIRECT_URI = 'https://app.attempo.cl/api/meta-webhook';
 
+async function pausarParaHumano(sh, clienteId, canal, canalUserId, convId) {
+  const hasta = new Date(Date.now() + 7 * 86400 * 1000).toISOString();
+  const shJ = { ...sh, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
+  await fetch(`${SUPABASE_URL}/rest/v1/chat_sessions?cliente_id=eq.${encodeURIComponent(clienteId)}&canal=eq.${encodeURIComponent(canal)}&canal_user_id=eq.${encodeURIComponent(canalUserId)}`, {
+    method: 'PATCH', headers: shJ,
+    body: JSON.stringify({ pausa_bot: true, pausa_bot_hasta: hasta })
+  }).catch(() => {});
+  const convFilter = convId
+    ? `id=eq.${convId}`
+    : `cliente_id=eq.${encodeURIComponent(clienteId)}&canal=eq.${encodeURIComponent(canal)}&canal_user_id=eq.${encodeURIComponent(canalUserId)}`;
+  await fetch(`${SUPABASE_URL}/rest/v1/conversaciones?${convFilter}`, {
+    method: 'PATCH', headers: shJ,
+    body: JSON.stringify({ atencion_humana: true })
+  }).catch(() => {});
+}
+
 export default async function handler(req, res) {
   // ── OAuth callback de Meta (GET con ?code=) ───────────────────────────────
   if (req.method === 'GET' && req.query.code) {
@@ -486,14 +502,34 @@ export default async function handler(req, res) {
       }
       return res.status(200).end();
     }
-    if (!messaging?.message?.text) return res.status(200).end();
-    if (messaging.message.is_echo) return res.status(200).end();
+    if (!messaging?.message?.text && !messaging?.message?.is_echo) return res.status(200).end();
+    if (messaging.message.is_echo) {
+      const appId   = String(messaging.message.app_id || '');
+      const ourApp  = String(process.env.META_APP_ID || '752072737927782');
+      if (appId && appId !== ourApp) {
+        // Echo de otra app (ej. Meta Business Suite automations) → pausar bot para el receptor
+        const recipientId  = String(messaging.recipient?.id || '');
+        const channelValEcho = String(body.entry?.[0]?.id || '');
+        const canalEcho    = isIg ? 'instagram' : 'messenger';
+        const chKeyEcho    = isIg ? 'ig_account_id' : 'fb_page_id';
+        console.log('[meta-webhook] echo otra app:', appId, '| recipient:', recipientId, '| channelVal:', channelValEcho);
+        if (recipientId && channelValEcho) {
+          try {
+            const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?canales_meta->>${chKeyEcho}=eq.${encodeURIComponent(channelValEcho)}&select=id&limit=1`, { headers: sh });
+            const [cliE] = await rCli.json();
+            if (cliE?.id) await pausarParaHumano(sh, cliE.id, canalEcho, recipientId, null);
+          } catch(e) { console.error('[meta-webhook] pausarParaHumano echo error:', e.message); }
+        }
+      }
+      return res.status(200).end();
+    }
     canal           = isIg ? 'instagram' : 'messenger';
     canal_user_id   = messaging.sender.id;
     canal_user_name = canal_user_id;
     mensaje         = messaging.message.text;
     channelKey      = isIg ? 'ig_account_id' : 'fb_page_id';
     channelValue    = body.entry?.[0]?.id;
+    const esComandoHumano = /^(AGENDA|TRAMPA)$/i.test(mensaje.trim());
   } else {
     return res.status(200).end();
   }
@@ -713,10 +749,16 @@ export default async function handler(req, res) {
     }
   }
 
+  // Auto-pausar si es comando de derivación humana (solo IG/Messenger)
+  if (esComandoHumano && (canal === 'instagram' || canal === 'messenger') && cliente_id) {
+    await pausarParaHumano(sh, cliente_id, canal, canal_user_id, conversacion_id);
+    return res.status(200).end();
+  }
+
   // ── Responder 200 a Meta de inmediato para evitar timeout ────────────────
   res.status(200).end();
 
-  // ── Llamar al bot IA (waitUntil mantiene la función viva hasta que el request llegue a bot-chat) ──
+  // ── Llamar al bot IA ...
   waitUntil(
     fetch(`${BASE_URL}/api/bot-chat`, {
       method: 'POST',

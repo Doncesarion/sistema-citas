@@ -158,14 +158,24 @@ export default async function handler(req, res) {
 
   try {
     const rs = await fetch(
-      `${SUPABASE_URL}/rest/v1/chat_sessions?cliente_id=eq.${cliente_id}&canal=eq.${encodeURIComponent(canal)}&canal_user_id=eq.${encodeURIComponent(canal_user_id)}&select=id,messages,pausa_bot,conversation_status&limit=1`,
+      `${SUPABASE_URL}/rest/v1/chat_sessions?cliente_id=eq.${cliente_id}&canal=eq.${encodeURIComponent(canal)}&canal_user_id=eq.${encodeURIComponent(canal_user_id)}&select=id,messages,pausa_bot,pausa_bot_hasta,conversation_status&limit=1`,
       { headers: sh }
     );
     const sessions = await rs.json();
     if (Array.isArray(sessions) && sessions.length > 0) {
       sessionId = sessions[0].id;
       historial = Array.isArray(sessions[0].messages) ? sessions[0].messages : [];
-      if (sessions[0].pausa_bot && !(botonAccion === 'CONFIRMAR' && citaContextoId)) {
+      let _isPaused = sessions[0].pausa_bot || false;
+      const _pausaHasta = sessions[0].pausa_bot_hasta;
+      if (_isPaused && _pausaHasta && new Date(_pausaHasta) < new Date()) {
+        _isPaused = false;
+        fetch(`${SUPABASE_URL}/rest/v1/chat_sessions?id=eq.${sessionId}`, {
+          method: 'PATCH',
+          headers: { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ pausa_bot: false, pausa_bot_hasta: null })
+        }).catch(() => {});
+      }
+      if (_isPaused && !(botonAccion === 'CONFIRMAR' && citaContextoId)) {
         // Cargar protocolo_urgencia desde bot_config
         let protocoloUrgencia = '';
         try {
