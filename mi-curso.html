@@ -131,6 +131,9 @@ body{font-family:'Geist',Inter,Arial,sans-serif;background:var(--bg);color:var(-
   .main{display:none!important}
 }
 
+/* ── video warn ── */
+.video-warn{margin-top:12px;padding:11px 14px;background:#fffbeb;border:1px solid #fde68a;border-radius:10px;font-size:13px;color:#92400e;display:flex;align-items:center;gap:8px;line-height:1.45}
+
 /* ── tokens/badges ── */
 .tokens-sec{padding:14px 16px 10px;border-bottom:1px solid var(--line)}
 .tokens-title{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--mut);margin-bottom:10px}
@@ -236,6 +239,97 @@ let T = q.get('t');
 if (T) { localStorage.setItem('attempo_curso_t', T); history.replaceState(null,'','/mi-curso'); }
 else T = localStorage.getItem('attempo_curso_t');
 let D = null, I = 0, DONE = new Set(), INSIG_DEF = [], INSIG_GANADAS = new Set();
+let VIDEO_DUR = null, VIDEO_CUR = 0, VIDEO_ENDED = false, VIDEO_WARNED = false;
+let _ytPl = null, _viPl = null, _viInt = null, _lastLecTrack = null;
+
+// ── Video tracking helpers ────────────────────────────────────────
+function loadScript(src) {
+  if (document.querySelector('script[src="' + src + '"]')) return;
+  const s = document.createElement('script'); s.src = src; s.async = true; document.head.appendChild(s);
+}
+function whenYtReady(fn) {
+  if (window._ytReady) { fn(); return; }
+  window._ytCbs = window._ytCbs || []; window._ytCbs.push(fn);
+  if (!window._ytLoading) {
+    window._ytLoading = true;
+    window.onYouTubeIframeAPIReady = function() {
+      window._ytReady = true;
+      (window._ytCbs || []).forEach(cb => cb()); window._ytCbs = [];
+    };
+    loadScript('https://www.youtube.com/iframe_api');
+  }
+}
+function whenViReady(fn) {
+  if (window.Vimeo) { fn(); return; }
+  const el = document.querySelector('script[src="https://player.vimeo.com/api/player.js"]');
+  if (el) { el.addEventListener('load', fn); return; }
+  const s = document.createElement('script');
+  s.src = 'https://player.vimeo.com/api/player.js'; s.async = true;
+  s.onload = fn; document.head.appendChild(s);
+}
+function resetVideoTracking() {
+  VIDEO_DUR = null; VIDEO_CUR = 0; VIDEO_ENDED = false; VIDEO_WARNED = false;
+  if (_ytPl) { try { _ytPl.destroy(); } catch(_){} _ytPl = null; }
+  if (_viPl) { try { _viPl.destroy(); } catch(_){} _viPl = null; }
+  clearInterval(_viInt); _viInt = null;
+}
+function initVideoTracking(lecId) {
+  if (lecId === _lastLecTrack) return;
+  _lastLecTrack = lecId;
+  resetVideoTracking();
+  const iframe = document.getElementById('cur-video-frame');
+  if (!iframe) return;
+  const plat = iframe.dataset.plat;
+  const key = 'vp_' + (T || '') + '_' + lecId;
+  const saved = parseFloat(localStorage.getItem(key) || '0');
+  if (plat === 'yt') {
+    whenYtReady(function() {
+      if (!document.getElementById('cur-video-frame')) return;
+      _ytPl = new YT.Player('cur-video-frame', { events: {
+        onReady: function(e) {
+          VIDEO_DUR = e.target.getDuration() || null;
+          if (saved > 10 && VIDEO_DUR && saved < VIDEO_DUR - 5) e.target.seekTo(saved, true);
+        },
+        onStateChange: function(e) {
+          if (e.data === YT.PlayerState.PLAYING) {
+            _viInt = setInterval(function() {
+              if (!_ytPl) { clearInterval(_viInt); return; }
+              VIDEO_CUR = _ytPl.getCurrentTime();
+              if (!VIDEO_DUR) VIDEO_DUR = _ytPl.getDuration();
+              if (VIDEO_CUR > 10) localStorage.setItem(key, VIDEO_CUR);
+            }, 5000);
+          } else { clearInterval(_viInt); }
+          if (e.data === YT.PlayerState.ENDED) { VIDEO_ENDED = true; if (_ytPl) VIDEO_CUR = _ytPl.getDuration() || VIDEO_CUR; }
+        }
+      }});
+    });
+  } else if (plat === 'vi') {
+    whenViReady(function() {
+      const el = document.getElementById('cur-video-frame');
+      if (!el) return;
+      _viPl = new Vimeo.Player(el);
+      _viPl.getDuration().then(function(d){ VIDEO_DUR = d; }).catch(function(){});
+      _viPl.on('ended', function(){ VIDEO_ENDED = true; _viPl.getDuration().then(function(d){ VIDEO_CUR = d; }).catch(function(){}); });
+      _viInt = setInterval(function() {
+        if (!_viPl) { clearInterval(_viInt); return; }
+        _viPl.getCurrentTime().then(function(t){ VIDEO_CUR = t; if (t > 10) localStorage.setItem(key, t); }).catch(function(){});
+      }, 5000);
+      if (saved > 10) _viPl.setCurrentTime(saved).catch(function(){});
+    });
+  }
+}
+function mostrarAvisoVideo(remaining) {
+  const existing = document.getElementById('video-warn');
+  if (existing) existing.remove();
+  const mins = Math.floor(remaining / 60), secs = Math.round(remaining % 60);
+  const txt = mins > 0 ? `${mins} min${secs > 0 ? ' ' + secs + ' seg' : ''}` : `${secs} seg`;
+  const el = document.createElement('div');
+  el.id = 'video-warn'; el.className = 'video-warn';
+  el.innerHTML = `⏱ Te faltan <strong>${txt}</strong> del video. Presiona nuevamente para completar de igual modo.`;
+  const actions = document.querySelector('.lec-actions');
+  if (actions) actions.insertAdjacentElement('afterend', el);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 10000);
+}
 
 // ── Inicializar ──────────────────────────────────────────────
 async function iniciar() {
@@ -328,7 +422,7 @@ function renderMain() {
 
   const archivos = Array.isArray(l.archivos) ? l.archivos.filter(a => a.nombre && a.url) : [];
 
-  document.getElementById('main').innerHTML = `
+  const mainHtml = `
     <div class="lec-badge">Lección ${I + 1} de ${L.length}</div>
     <h1 class="lec-h1">${esc(l.titulo)}</h1>
     <div class="lec-meta">
@@ -356,14 +450,21 @@ function renderMain() {
         ${DONE.has(l.id) ? '✓ Completada' : (I < L.length - 1 ? 'Completar y seguir →' : 'Terminar curso 🎉')}
       </button>
     </div>`;
+  document.getElementById('main').innerHTML = mainHtml;
+  initVideoTracking(l.id);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 // ── Acciones ──────────────────────────────────────────────────
-function ir(i) { I = i; closeSidebar(); renderSidebar(); renderMain(); }
+function ir(i) { I = i; VIDEO_WARNED = false; _lastLecTrack = null; closeSidebar(); renderSidebar(); renderMain(); }
 
 async function marcar() {
   const l = D.lecciones[I], ya = DONE.has(l.id);
+  // Warn if video has >5 min remaining (first attempt only)
+  if (!ya && VIDEO_DUR && !VIDEO_ENDED && !VIDEO_WARNED) {
+    const rem = VIDEO_DUR - VIDEO_CUR;
+    if (rem > 300) { VIDEO_WARNED = true; mostrarAvisoVideo(rem); return; }
+  }
   ya ? DONE.delete(l.id) : DONE.add(l.id);
   if (!ya && I < D.lecciones.length - 1) I++;
   renderSidebar();

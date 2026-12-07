@@ -30,10 +30,10 @@
     if (!url) return null;
     var u; try { u = new URL(url); } catch (e) { return null; }
     var h = u.hostname.replace(/^www\./, ''), m;
-    if (h === 'youtu.be') return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(u.pathname.slice(1));
+    if (h === 'youtu.be') return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(u.pathname.slice(1)) + '?enablejsapi=1&rel=0';
     if (/youtube\.com$/.test(h)) {
-      if (u.searchParams.get('v')) return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(u.searchParams.get('v'));
-      if ((m = u.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]+)/))) return 'https://www.youtube-nocookie.com/embed/' + m[1];
+      if (u.searchParams.get('v')) return 'https://www.youtube-nocookie.com/embed/' + encodeURIComponent(u.searchParams.get('v')) + '?enablejsapi=1&rel=0';
+      if ((m = u.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]+)/))) return 'https://www.youtube-nocookie.com/embed/' + m[1] + '?enablejsapi=1&rel=0';
     }
     if (/vimeo\.com$/.test(h) && (m = u.pathname.match(/(\d{6,})/))) return 'https://player.vimeo.com/video/' + m[1];
     if (h === 'drive.google.com' && (m = u.pathname.match(/\/file\/d\/([\w-]+)/))) return 'https://drive.google.com/file/d/' + m[1] + '/preview';
@@ -43,7 +43,10 @@
 
   function videoHtml(url) {
     var e = embed(url);
-    if (e) return '<div class="cv-video"><iframe src="' + esc(e) + '" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    if (e) {
+      var plat = e.includes('youtube') ? 'yt' : e.includes('vimeo') ? 'vi' : 'other';
+      return '<div class="cv-video"><iframe id="cur-video-frame" data-plat="' + plat + '" src="' + esc(e) + '" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+    }
     if (url) return '<p><a class="cv-link" href="' + esc(url) + '" target="_blank" rel="noopener">▶ Ver video de la lección</a></p>';
     return '';
   }
