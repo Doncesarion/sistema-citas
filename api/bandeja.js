@@ -391,7 +391,12 @@ export default async function handler(req, res) {
     })();
 
     const msgPayload = { conversacion_id, cliente_id, rol: 'admin', contenido: contenidoLimitado, visto: true };
-    if (wamidEnviado) { msgPayload.wamid = wamidEnviado; msgPayload.wa_estado = 'enviada'; }
+    if (wamidEnviado) {
+      msgPayload.wamid = wamidEnviado;
+      // Messenger/Instagram: asumir entregado si Meta aceptó el mensaje (200 OK)
+      // WhatsApp: esperar delivery receipt real (maneja también mensajes fuera de ventana)
+      msgPayload.wa_estado = (canal === 'messenger' || canal === 'instagram') ? 'entregada' : 'enviada';
+    }
 
     await Promise.all([
       fetch(`${SUPABASE_URL}/rest/v1/mensajes`, {
