@@ -72,6 +72,11 @@ input:focus,textarea:focus,select:focus{outline:2px solid var(--pl);border-color
 table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:600}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:10px;font-size:13px;z-index:50;display:none}
 .prop-l{padding:8px 0;border-bottom:1px dashed var(--line)}
+.modo-card{background:#fff;border:2px solid var(--line);border-radius:14px;padding:20px;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s;font-family:'Geist',Inter,sans-serif}
+.modo-card:hover{border-color:var(--p);box-shadow:0 0 0 4px var(--pl)}
+.mc-ico{font-size:28px;margin-bottom:10px}
+.mc-t{font-size:14px;font-weight:700;color:var(--ink);margin-bottom:6px}
+.mc-d{font-size:12px;color:var(--mut);line-height:1.5}
 </style>
 </head>
 <body>
@@ -84,12 +89,65 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
 </div>
 <div class="wrap" id="app"><p class="mut">Cargando…</p></div>
 
-<!-- Modal: crear curso con IA -->
+<!-- Modal: nuevo curso -->
 <div class="modal-bg" id="m-ia">
   <div class="modal">
-    <div class="row" style="justify-content:space-between"><h2 style="margin:0">Crear curso con IA</h2><button class="btn ghost" onclick="cerrarModal()">✕</button></div>
-    <div id="ia-paso1">
-      <p class="mut" style="margin-top:6px">Cuéntale a la IA qué quieres enseñar. Te propondrá título, texto de venta, precio y temario. Después puedes editar todo.</p>
+    <div class="row" style="justify-content:space-between;margin-bottom:16px">
+      <h2 style="margin:0" id="modal-titulo">Nuevo curso</h2>
+      <button class="btn ghost" onclick="cerrarModal()">✕</button>
+    </div>
+
+    <!-- Paso 0: elegir modo -->
+    <div id="ia-paso0">
+      <p class="mut" style="margin-bottom:16px;font-size:13px">¿Cómo quieres crear tu curso?</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+        <button class="modo-card" onclick="elegirModo('manual')">
+          <div class="mc-ico">✏️</div>
+          <div class="mc-t">Crear manualmente</div>
+          <div class="mc-d">Tú defines el título, lecciones, videos y materiales a tu ritmo</div>
+        </button>
+        <button class="modo-card" onclick="elegirModo('ia')">
+          <div class="mc-ico">✦</div>
+          <div class="mc-t">Crear con IA</div>
+          <div class="mc-d">La IA propone título, texto de venta y temario. Tú editas todo</div>
+        </button>
+      </div>
+    </div>
+
+    <!-- Paso 1 manual -->
+    <div id="ia-paso-manual" style="display:none">
+      <label>Título del curso <span style="color:var(--err)">*</span></label>
+      <input type="text" id="m-tit" placeholder="Ej: Alimentación antiinflamatoria en 8 semanas" maxlength="120">
+      <label>Subtítulo <span class="mut" style="font-weight:400">(opcional)</span></label>
+      <input type="text" id="m-sub" placeholder="Ej: Aprende a comer sin inflamación desde casa" maxlength="240">
+      <div class="two">
+        <div>
+          <label>Precio (CLP)</label>
+          <input type="number" id="m-pre" value="0" min="0" step="1000">
+          <div class="hint">0 = curso gratuito</div>
+        </div>
+        <div>
+          <label>Lecciones iniciales</label>
+          <select id="m-nlecs">
+            <option value="0">Sin lecciones (las agrego después)</option>
+            <option value="1">1 lección</option>
+            <option value="3" selected>3 lecciones</option>
+            <option value="5">5 lecciones</option>
+            <option value="8">8 lecciones</option>
+            <option value="10">10 lecciones</option>
+          </select>
+          <div class="hint">Se crean en blanco para que las edites</div>
+        </div>
+      </div>
+      <div class="row" style="margin-top:20px;justify-content:space-between">
+        <button class="btn sec" onclick="elegirModo(null)">← Volver</button>
+        <button class="btn" id="m-ok" onclick="crearManual(this)">Crear curso →</button>
+      </div>
+    </div>
+
+    <!-- Paso 1 IA -->
+    <div id="ia-paso1" style="display:none">
+      <p class="mut" style="margin-bottom:12px;font-size:13px">Cuéntale a la IA qué quieres enseñar. Te propondrá título, texto de venta, precio y temario. Después puedes editar todo.</p>
       <label>¿De qué trata tu curso?</label>
       <textarea id="ia-tema" placeholder="Ej: Alimentación antiinflamatoria para personas con dolor crónico, con recetas simples"></textarea>
       <div class="two">
@@ -102,11 +160,12 @@ table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;p
       </div>
       <label>Tono</label>
       <select id="ia-tono"><option>cercano y motivador</option><option>profesional y claro</option><option>cálido y contenedor</option><option>práctico y directo</option></select>
-      <div class="row" style="margin-top:20px;justify-content:flex-end">
-        <button class="btn sec" onclick="crearEnBlanco()">Empezar en blanco</button>
+      <div class="row" style="margin-top:20px;justify-content:space-between">
+        <button class="btn sec" onclick="elegirModo(null)">← Volver</button>
         <button class="btn" id="ia-go" onclick="generarEstructura()">✦ Generar propuesta</button>
       </div>
     </div>
+
     <div id="ia-paso2" style="display:none"></div>
   </div>
 </div>
@@ -128,6 +187,35 @@ function manejarError(e) {
   toast(e.message || 'Ocurrió un error');
 }
 function linkVenta(c) { return location.origin + '/curso/' + encodeURIComponent(ESTADO.booking_slug) + '/' + encodeURIComponent(c.slug); }
+
+function abrirModal() {
+  elegirModo(null);
+  $('m-ia').classList.add('on');
+}
+function cerrarModal() { $('m-ia').classList.remove('on'); $('ia-paso2').style.display = 'none'; }
+function elegirModo(modo) {
+  $('ia-paso0').style.display = modo === null ? '' : 'none';
+  $('ia-paso-manual').style.display = modo === 'manual' ? '' : 'none';
+  $('ia-paso1').style.display = modo === 'ia' ? '' : 'none';
+  $('ia-paso2').style.display = 'none';
+  $('modal-titulo').textContent = modo === 'manual' ? 'Crear curso manualmente' : modo === 'ia' ? 'Crear curso con IA' : 'Nuevo curso';
+}
+async function crearManual(btn) {
+  const titulo = $('m-tit').value.trim();
+  if (!titulo) { toast('Escribe un título para el curso'); $('m-tit').focus(); return; }
+  cargando(btn, true, 'Creando…');
+  const n = parseInt($('m-nlecs').value) || 0;
+  const lecciones = Array.from({ length: n }, (_, i) => ({ titulo: `Lección ${i + 1}`, resumen: '', contenido: '', duracion_min: 0 }));
+  try {
+    const d = await api('guardar_curso', { auth: true, body: {
+      curso: { titulo, subtitulo: $('m-sub').value.trim(), precio: $('m-pre').value },
+      lecciones
+    } });
+    cerrarModal();
+    toast('Curso creado. Ahora edita las lecciones y agrega el contenido.');
+    abrirCurso(d.curso.id);
+  } catch (e) { cargando(btn, false); manejarError(e); }
+}
 
 async function iniciar() {
   try { ESTADO = await api('estado', { auth: true }); } catch (e) { return manejarError(e); }
@@ -171,7 +259,7 @@ async function vistaLista() {
   app.innerHTML = `
     <div class="row" style="justify-content:space-between">
       <div><h1>Mis cursos</h1><p class="mut">${d.cursos.length} curso(s) · ${alum} alumno(s) · ${clp(tot)} vendidos</p></div>
-      <button class="btn" onclick="abrirModal()">✦ Crear curso con IA</button>
+      <button class="btn" onclick="abrirModal()">+ Nuevo curso</button>
     </div>
     ${!ESTADO.mp_conectado ? `<div class="alert warn" style="margin-top:16px">Para cobrar tus cursos conecta Mercado Pago en <a href="/configuracion">Configuración → Pagos</a>. Mientras tanto puedes crear cursos gratuitos o dar acceso manual.</div>` : ''}
     ${!ESTADO.booking_slug ? `<div class="alert warn" style="margin-top:16px">Tu negocio aún no tiene link de reservas configurado; lo necesitas para el link de venta de tus cursos (Configuración → General).</div>` : ''}
@@ -182,12 +270,8 @@ async function vistaLista() {
         <div class="mut" style="font-size:13px">${esc(c.subtitulo || '')}</div>
         <div class="stats"><span><b>${c.lecciones}</b> lecciones</span><span><b>${c.alumnos}</b> alumnos</span><span><b>${clp(c.ingresos)}</b></span></div>
       </div>`).join('')}</div>`
-    : `<div class="card empty" style="margin-top:18px"><div style="font-size:40px">🎓</div><h2 style="margin-top:8px">Crea tu primer curso</h2><p class="mut">Describe el tema y la IA arma el curso contigo en un par de minutos.</p><button class="btn" style="margin-top:16px" onclick="abrirModal()">✦ Crear curso con IA</button></div>`}`;
+    : `<div class="card empty" style="margin-top:18px"><div style="font-size:40px">🎓</div><h2 style="margin-top:8px">Crea tu primer curso</h2><p class="mut">Puedes crearlo tú mismo o dejar que la IA te proponga el temario.</p><button class="btn" style="margin-top:16px" onclick="abrirModal()">+ Crear mi primer curso</button></div>`}`;
 }
-
-// ── Modal IA ──
-function abrirModal() { $('ia-paso1').style.display = ''; $('ia-paso2').style.display = 'none'; $('m-ia').classList.add('on'); setTimeout(() => $('ia-tema').focus(), 50); }
-function cerrarModal() { $('m-ia').classList.remove('on'); }
 async function generarEstructura() {
   const btn = $('ia-go');
   const tema = $('ia-tema').value.trim();
@@ -227,12 +311,6 @@ async function crearDesdePropuesta(btn) {
     abrirCurso(d.curso.id);
   } catch (e) { cargando(btn, false); manejarError(e); }
 }
-async function crearEnBlanco() {
-  const t = $('ia-tema').value.trim() || 'Mi nuevo curso';
-  try { const d = await api('guardar_curso', { auth: true, body: { curso: { titulo: t.slice(0, 120), precio: 0 } } }); cerrarModal(); abrirCurso(d.curso.id); }
-  catch (e) { manejarError(e); }
-}
-
 // ── Editor de curso ──
 async function abrirCurso(id) {
   location.hash = 'curso=' + id;
