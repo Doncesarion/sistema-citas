@@ -397,14 +397,30 @@ export default async function handler(req, res) {
   } else if (body.object === 'page' || body.object === 'instagram') {
     const messaging = body.entry?.[0]?.messaging?.[0];
     const isIg = body.object === 'instagram';
-    // Delivery receipts: actualizar wa_estado en mensajes por mid
-    if (messaging?.delivery?.mids?.length) {
+    // Delivery receipts
+    if (messaging?.delivery) {
       const SHm = { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' };
-      await Promise.all(messaging.delivery.mids.map(mid =>
-        fetch(`${SUPABASE_URL}/rest/v1/mensajes?wamid=eq.${encodeURIComponent(mid)}`, {
-          method: 'PATCH', headers: SHm, body: JSON.stringify({ wa_estado: 'entregada' })
-        }).catch(() => {})
-      ));
+      if (messaging.delivery.mids?.length) {
+        // Versión antigua: mids explícitos
+        await Promise.all(messaging.delivery.mids.map(mid =>
+          fetch(`${SUPABASE_URL}/rest/v1/mensajes?wamid=eq.${encodeURIComponent(mid)}`, {
+            method: 'PATCH', headers: SHm, body: JSON.stringify({ wa_estado: 'entregada' })
+          }).catch(() => {})
+        ));
+      } else if (messaging.delivery.watermark) {
+        // Versión nueva: watermark (todos los mensajes entregados hasta ese timestamp)
+        const wm = new Date(messaging.delivery.watermark).toISOString();
+        const rConv = await fetch(
+          `${SUPABASE_URL}/rest/v1/conversaciones?canal_user_id=eq.${encodeURIComponent(messaging.sender.id)}&canal=eq.${isIg?'instagram':'messenger'}&select=id&limit=1`,
+          { headers: SHm }
+        ).then(r => r.json()).catch(() => []);
+        const convId = rConv?.[0]?.id;
+        if (convId) {
+          await fetch(`${SUPABASE_URL}/rest/v1/mensajes?conversacion_id=eq.${convId}&rol=in.(admin,bot)&created_at=lte.${wm}&wa_estado=eq.enviada`, {
+            method: 'PATCH', headers: SHm, body: JSON.stringify({ wa_estado: 'entregada' })
+          }).catch(() => {});
+        }
+      }
       return res.status(200).end();
     }
     // Read receipts: marcar como leídos todos los mensajes enviados antes del watermark
