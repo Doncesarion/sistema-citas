@@ -79,34 +79,50 @@ function renderTemplate(template, vars) {
 }
 
 // Template HTML para recordatorio
-function emailRecordatorioHtml({ nombre, fecha, hora, profesional, servicio, negocio, intro, mensaje_extra, cita_id, direccion = '' }) {
-  const gestionUrl = cita_id
-    ? `${BASE_URL}/gestionar-cita?id=${he(cita_id)}&token=${generateManageToken(cita_id)}`
-    : `${BASE_URL}`;
+function emailRecordatorioHtml({ nombre, fecha, hora, profesional, servicio, negocio, intro, mensaje_extra, cita_id, logo_negocio = null, direccion = '' }) {
+  const shortId     = cita_id ? cita_id.replace(/-/g, '').slice(0, 8).toUpperCase() : null;
+  const manageToken = cita_id ? generateManageToken(cita_id) : '';
+  const confirmarUrl = shortId ? `${BASE_URL}/gc/AT-${shortId}#${manageToken}` : BASE_URL;
+  const cancelarUrl  = shortId ? `${BASE_URL}/gc/AT-${shortId}?open=cancelar#${manageToken}` : BASE_URL;
+  const logoHdr = logo_negocio
+    ? `<img src="${he(logo_negocio)}" alt="${he(negocio||'')}" height="48" style="display:block;margin:0 auto 6px;max-width:180px"><div style="font-size:15px;font-weight:700;color:#fff">${he(negocio||'')}</div>`
+    : `<div style="font-size:17px;font-weight:700;color:#fff;letter-spacing:-.02em">${he(negocio||'Recordatorio')}</div><p style="margin:4px 0 0;color:rgba(255,255,255,0.75);font-size:12px;">Recordatorio de cita</p>`;
   return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>@media only screen and (max-width:600px){.aw{padding:20px 8px!important}.ac{padding:24px 16px!important}.af{padding:12px 16px!important}}</style></head>
 <body style="margin:0;padding:0;background:#f5f3ff;font-family:Inter,Arial,sans-serif;">
 <table width="100%" cellpadding="0" cellspacing="0" class="aw" style="background:#f5f3ff;padding:40px 20px;">
 <tr><td align="center">
 <table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(108,92,228,0.10);">
-<tr><td style="background:#6C5CE4;padding:28px 24px;text-align:center;">
-  <img src="${BASE_URL}/logo_attempo.png" alt="Attempo" height="36" style="display:block;margin:0 auto 8px;">
-  <p style="margin:0;color:rgba(255,255,255,0.85);font-size:13px;">Todo a tu tiempo</p>
+<tr><td style="background:#1E1B3A;padding:28px 32px;text-align:center;">
+  ${logoHdr}
 </td></tr>
-<tr><td class="ac" style="padding:28px 24px;text-align:center;">
-  <h2 style="margin:0 0 6px;color:#2d2d2d;font-size:20px;">Recordatorio de tu cita</h2>
-  <p style="margin:0 0 24px;color:#6b7280;font-size:14px;">Hola <strong>${he(nombre)}</strong>, ${he(intro || 'te escribimos para recordarte que tienes una cita programada.')}</p>
+<tr><td class="ac" style="padding:32px;text-align:center;">
+  <h2 style="margin:0 0 6px;color:#2d2d2d;font-size:20px;">¿Confirmas tu cita?</h2>
+  <p style="margin:0 0 24px;color:#6b7280;font-size:14px;">Hola <strong>${he(nombre)}</strong>, ${he(intro || 'te recordamos que tienes una cita próxima.')}</p>
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f3ff;border-radius:12px;padding:20px;">
     ${profesional ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Profesional</span><br><span style="color:#2d2d2d;font-size:15px;">${he(profesional)}</span></td></tr>` : ''}
     <tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Fecha</span><br><span style="color:#2d2d2d;font-size:15px;font-weight:600;">${he(fecha)}</span></td></tr>
     <tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Hora</span><br><span style="color:#2d2d2d;font-size:15px;font-weight:600;">${he(hora)}</span></td></tr>
-    ${servicio   ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Servicio</span><br><span style="color:#2d2d2d;font-size:15px;">${he(servicio)}</span></td></tr>` : ''}
-    ${direccion  ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Dirección</span><br><span style="color:#2d2d2d;font-size:14px;">${he(direccion)}</span></td></tr>` : ''}
+    ${servicio  ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Servicio</span><br><span style="color:#2d2d2d;font-size:15px;">${he(servicio)}</span></td></tr>` : ''}
+    ${direccion ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Dirección</span><br><span style="color:#2d2d2d;font-size:14px;">${he(direccion)}</span></td></tr>` : ''}
   </table>
   ${mensaje_extra ? `<p style="margin:20px 0 0;color:#374151;font-size:13px;line-height:1.6;text-align:left;background:#f9f8ff;border-radius:8px;padding:12px 16px">${he(mensaje_extra).replace(/\n/g,'<br>')}</p>` : ''}
-  <p style="margin:20px 0 6px;color:#6b7280;font-size:13px;text-align:center;">¿Necesitas cambios? <a href="${gestionUrl}" style="color:#6C5CE4;font-weight:600;text-decoration:none;">Cancelar o reagendar tu cita</a></p>
+  <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;">
+    <tr><td align="center" style="padding-bottom:10px;">
+      <a href="${confirmarUrl}" target="_blank"
+         style="display:inline-block;padding:13px 36px;background:#16A34A;color:#fff;text-decoration:none;border-radius:10px;font-size:15px;font-weight:700;">
+        ✓ Confirmar asistencia
+      </a>
+    </td></tr>
+    <tr><td align="center">
+      <a href="${cancelarUrl}" target="_blank"
+         style="display:inline-block;padding:12px 36px;background:#fff;color:#DC2626;text-decoration:none;border-radius:10px;font-size:14px;font-weight:600;border:1.5px solid rgba(220,38,38,0.35);">
+        ✕ Cancelar cita
+      </a>
+    </td></tr>
+  </table>
 </td></tr>
 <tr><td class="af" style="background:#f9f8ff;padding:16px 24px;text-align:center;border-top:1px solid #ede9fe;">
-  <p style="margin:0;color:#9ca3af;font-size:12px;">Recordatorio automático de <a href="https://attempo.cl" style="color:#6C5CE4;text-decoration:none;">Attempo</a> — Todo a tu tiempo</p>
+  <p style="margin:0;color:#9ca3af;font-size:12px;">Recordatorio automático de <a href="https://attempo.cl" style="color:#6C5CE4;text-decoration:none;">attempo</a> — Todo a tu tiempo</p>
 </td></tr>
 </table>
 </td></tr>
@@ -274,7 +290,7 @@ async function procesarRecordatorios(sh, shJson, soloClienteId = null) {
   try {
     const filtroIdParam = soloClienteId ? `&id=eq.${soloClienteId}` : '';
     const rCli = await fetch(
-      `${SUPABASE_URL}/rest/v1/clientes_sistema?select=id,email,nombre_negocio,direccion,recordatorios_config,canales_meta,tipo_plan,rec_mes_count,rec_mes_key,rec_mes_limit_extra,rec_limite_extra_mensual${filtroIdParam}`,
+      `${SUPABASE_URL}/rest/v1/clientes_sistema?select=id,email,nombre_negocio,direccion,logo_url,recordatorios_config,canales_meta,tipo_plan,rec_mes_count,rec_mes_key,rec_mes_limit_extra,rec_limite_extra_mensual${filtroIdParam}`,
       { headers: sh }
     );
     const clientes = await rCli.json();
@@ -324,7 +340,7 @@ async function procesarRecordatorios(sh, shJson, soloClienteId = null) {
         const horaHasta = `${String(hHasta).padStart(2, '0')}:59`;
 
         try {
-          const url = `${SUPABASE_URL}/rest/v1/citas?cliente_id=eq.${cli.id}&fecha=eq.${targetFechaISO}&estado=neq.canceled&hora=gte.${horaDesde}&hora=lte.${horaHasta}&select=id,nombre_paciente,email_paciente,telefono_paciente,hora,servicio,fecha,rec_enviados,email_rec_enviado,especialistas(nombre)`;
+          const url = `${SUPABASE_URL}/rest/v1/citas?cliente_id=eq.${cli.id}&fecha=eq.${targetFechaISO}&estado=neq.canceled&hora=gte.${horaDesde}&hora=lte.${horaHasta}&select=id,nombre_paciente,email_paciente,telefono_paciente,hora,servicio,fecha,created_at,rec_enviados,email_rec_enviado,especialistas(nombre)`;
 
           const rCitas = await fetch(url, { headers: sh });
           const citas  = await rCitas.json();
@@ -338,28 +354,36 @@ async function procesarRecordatorios(sh, shJson, soloClienteId = null) {
             const legacyEnv = rec.id === 'rec_legacy_0' && cita.email_rec_enviado === true;
             if (recEnv[rec.id] || legacyEnv) continue;
 
+            // No enviar si la cita fue agendada con menos de 3h de anticipación (cita "al instante")
+            if (cita.created_at) {
+              const appointmentMs = new Date(`${cita.fecha}T${cita.hora}`).getTime();
+              const createdMs     = new Date(cita.created_at).getTime();
+              if (appointmentMs - createdMs < 3 * 60 * 60 * 1000) continue;
+            }
+
             const fechaFmt     = new Date(cita.fecha + 'T12:00:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
             const horaFmt      = cita.hora?.slice(0, 5) || '';
             const profNombre   = cita.especialistas?.nombre || '';
             const negocioNombre = cli.nombre_negocio || 'tu negocio';
+            const logoNegocio   = (cli.logo_url && !cli.logo_url.startsWith('data:')) ? cli.logo_url : null;
             const vars = { nombre: cita.nombre_paciente || 'Estimado/a', fecha: fechaFmt, hora: horaFmt, profesional: profNombre, servicio: cita.servicio || '', negocio: negocioNombre, direccion: cli.direccion || '' };
 
             let enviado = false;
 
             // — Enviar Email —
             if (rec.email_activo && recCount < recLimite) {
-              const asunto       = renderTemplate(rec.email_asunto || 'Tu cita en {negocio} es mañana', vars);
+              const asunto       = renderTemplate(rec.email_asunto || 'Confirma tu cita en {negocio}', vars);
               const mensajeExtra = renderTemplate(rec.email_mensaje || '', vars);
               const emailRes = await fetch('https://api.resend.com/emails', {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${resend_key}`, 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                  from: `${negocioNombre} vía attempo <contacto@attempo.cl>`,
+                  from: `${negocioNombre} <contacto@attempo.cl>`,
                   reply_to: cli.email ? [cli.email] : undefined,
                   to: [cita.email_paciente],
                   subject: asunto,
                   headers: { 'List-Unsubscribe': '<mailto:contacto@attempo.cl?subject=unsubscribe>', 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
-                  html: emailRecordatorioHtml({ nombre: vars.nombre, fecha: fechaFmt, hora: horaFmt, profesional: profNombre, servicio: vars.servicio, negocio: negocioNombre, direccion: cli.direccion || '', intro: renderTemplate(rec.email_intro || '', vars), mensaje_extra: mensajeExtra, cita_id: cita.id })
+                  html: emailRecordatorioHtml({ nombre: vars.nombre, fecha: fechaFmt, hora: horaFmt, profesional: profNombre, servicio: vars.servicio, negocio: negocioNombre, logo_negocio: logoNegocio, direccion: cli.direccion || '', intro: renderTemplate(rec.email_intro || '', vars), mensaje_extra: mensajeExtra, cita_id: cita.id })
                 })
               });
               if (emailRes.ok) { enviados++; enviado = true; recCount++; }

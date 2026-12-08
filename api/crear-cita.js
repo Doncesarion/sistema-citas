@@ -1248,20 +1248,9 @@ function emailHtml({ nombre_paciente, nombre_especialista, fechaFmt, hora, servi
       </a>
     </td></tr>
   </table>` : ''}
-  <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;">
-    <tr><td align="center" style="padding-bottom:10px;">
-      <a href="${manageShortUrl(cita_id)}" target="_blank"
-         style="display:inline-block;padding:13px 36px;background:#16A34A;color:#fff;text-decoration:none;border-radius:10px;font-size:15px;font-weight:700;">
-        ✓ Confirmar asistencia
-      </a>
-    </td></tr>
-    <tr><td align="center">
-      <a href="${cancelarShortUrl(cita_id)}" target="_blank"
-         style="display:inline-block;padding:12px 36px;background:#fff;color:#DC2626;text-decoration:none;border-radius:10px;font-size:14px;font-weight:600;border:1.5px solid rgba(220,38,38,0.35);">
-        ✕ Cancelar cita
-      </a>
-    </td></tr>
-  </table>
+  <p style="margin:20px 0 6px;color:#6b7280;font-size:13px;text-align:center;">
+    ¿Necesitas cambios? <a href="${manageShortUrl(cita_id)}" style="color:#6C5CE4;font-weight:600;text-decoration:none;">Cancelar o reagendar tu cita</a>
+  </p>
   ${en ? `<p style="margin:0;color:#9ca3af;font-size:12px;text-align:center;">También puedes enviarnos un mail a <a href="mailto:${en}" style="color:#6C5CE4;text-decoration:none;">${en}</a></p>` : ''}
 </td></tr>
 <tr><td style="background:#f9f8ff;padding:16px 32px;text-align:center;border-top:1px solid #ede9fe;">
