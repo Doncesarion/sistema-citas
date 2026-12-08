@@ -61,6 +61,16 @@ export default async function handler(req, res) {
   if (override && (session.rol === 'superadmin' || verifySaToken(req.headers['x-sa-impersona']))) {
     cliente_id = override;
   }
+
+  // Superadmin sin impersonar → cliente_id="sa" no es UUID válido
+  const UUID_RE_B = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!UUID_RE_B.test(cliente_id)) {
+    // Permitir solo acciones que no requieren cliente_id real
+    const safeActions = ['webhook-info', 'test-canal'];
+    const isSafe = safeActions.includes(req.query.action);
+    if (!isSafe) return res.status(400).json({ error: 'Selecciona un cliente para continuar', code: 'no_cliente' });
+  }
+
   const KEY = process.env.SUPABASE_SERVICE_KEY;
   const sh  = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'x-actor': actorPanel(req) };
   const shJ = { ...sh, 'Content-Type': 'application/json' };
