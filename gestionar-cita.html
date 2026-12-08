@@ -322,6 +322,11 @@ function renderCita({ cita, nombre_especialista, booking_slug, negocio_nombre, y
   `;
 
   renderCal();
+
+  // Auto-abrir diálogo de cancelación si el link del email trae ?open=cancelar
+  if (!esCancelada && !esRealizada && new URLSearchParams(location.search).get('open') === 'cancelar') {
+    setTimeout(() => mostrarConfirmacion(), 120);
+  }
 }
 
 /* ── CANCELAR ── */
