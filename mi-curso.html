@@ -292,6 +292,7 @@ function initVideoTracking(lecId) {
         },
         onStateChange: function(e) {
           if (e.data === YT.PlayerState.PLAYING) {
+            clearInterval(_viInt);
             _viInt = setInterval(function() {
               if (!_ytPl) { clearInterval(_viInt); return; }
               VIDEO_CUR = _ytPl.getCurrentTime();
