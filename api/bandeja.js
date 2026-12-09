@@ -364,10 +364,17 @@ export default async function handler(req, res) {
           try { errObj = JSON.parse(errTxt); } catch(_) {}
           const metaMsg = errObj?.error?.message || errTxt;
           const metaCode = errObj?.error?.code;
-          const userMsg = metaCode === 10 || (metaMsg || '').toLowerCase().includes('outside of allowed window')
-            ? 'Ventana de 24 h cerrada — el usuario debe escribirte primero para que puedas responderle.'
-            : `Error al enviar al canal: ${metaMsg}`;
-          return res.status(502).json({ error: userMsg, detalle: errTxt, metaCode });
+          const isVentanaCerrada = metaCode === 10 || (metaMsg || '').toLowerCase().includes('outside of allowed window');
+          if (isVentanaCerrada) {
+            let whatsappNum = null;
+            try {
+              const rC = await fetch(`${SUPABASE_URL}/rest/v1/contactos?cliente_id=eq.${cliente_id}&canal=eq.${encodeURIComponent(canal)}&canal_user_id=eq.${encodeURIComponent(canal_user_id)}&select=telefono&limit=1`, { headers: sh });
+              const [cDat] = await rC.json();
+              whatsappNum = cDat?.telefono || null;
+            } catch(_) {}
+            return res.status(502).json({ error: 'Ventana de 24 h cerrada — el usuario debe escribirte primero para que puedas responderle.', code: 'ventana_cerrada', whatsapp: whatsappNum, detalle: errTxt, metaCode });
+          }
+          return res.status(502).json({ error: `Error al enviar al canal: ${metaMsg}`, detalle: errTxt, metaCode });
         }
         try {
           const d = await metaRes.json();

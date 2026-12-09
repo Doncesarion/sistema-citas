@@ -1130,6 +1130,7 @@ El paciente escribe por primera vez. Si solo saludó, saluda brevemente. Si ya p
 
 HOY ES: ${hoy}
 ${telDesdeCanal ? `\nTELÉFONO DEL PACIENTE: Ya tienes su teléfono desde ${canal}: ${telDesdeCanal}. NO lo pidas. Úsalo directamente como tel_paciente en crear_cita.` : ''}
+${['messenger', 'instagram'].includes(canal) ? `\nCANAL ${canal.toUpperCase()} — CAPTURA WHATSAPP: Este usuario escribe desde ${canal}. Si la conversación avanza y muestra interés genuino (hizo preguntas concretas, quiere agendar, o ya reservó), pídele su número de WhatsApp con naturalidad: "Para enviarte recordatorios y poder contactarte cuando necesites, ¿me puedes dejar tu número de WhatsApp?" Cuando lo entregue, guárdalo de inmediato con crear_o_actualizar_contacto (campo telefono). Solo pídelo una vez. Si ya lo tienes guardado en DATOS DEL PACIENTE, no lo vuelvas a pedir.` : ''}
 ${horarioResumen ? `\nHORARIO DE ATENCIÓN DEL NEGOCIO:\n${horarioResumen}` : ''}
 
 PROFESIONALES DISPONIBLES:
