@@ -1,3 +1,4 @@
+import { mediosHabilitados, nombresMedios } from '../lib/pagos.js';
 import { estadoCuenta, MSG_AGENDA_NO_DISPONIBLE, sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import cursosHandler from '../lib/cursos.js';
@@ -484,11 +485,9 @@ HOY ES: ${hoy}`;
       }).join('\n')
     : 'No hay servicios configurados (usa el motivo que indique el paciente).';
 
-  const pagosMethods = [];
-  if (metodosPago.flow)          pagosMethods.push('Flow (link de pago online)');
-  if (metodosPago.webpay)        pagosMethods.push('Webpay/Transbank');
-  if (metodosPago.transferencia) pagosMethods.push('Transferencia bancaria');
-  if (metodosPago.efectivo)      pagosMethods.push('Efectivo en el local');
+  // Solo medios activados y con configuración completa (lib/pagos.js)
+  const medAi = mediosHabilitados(metodosPago, datosBanco);
+  const pagosMethods = nombresMedios(medAi);
   const pagosTexto = pagosMethods.length ? pagosMethods.join(', ') : 'Sin métodos configurados';
 
   const DIAS_LABEL = { lun:'Lunes', mar:'Martes', mie:'Miércoles', jue:'Jueves', vie:'Viernes', sab:'Sábado', dom:'Domingo' };
@@ -824,7 +823,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, seguros, ac
       const BASE_URL_CF = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
       // Si el negocio tiene Flow configurado y el servicio tiene precio → generar link de pago
-      const useFlow = !!(metodosPago.flow && metodosPago.flow_api_key && metodosPago.flow_secret_key && precio > 0);
+      const useFlow = !!(medAi.flow && precio > 0);
       if (useFlow) {
         try {
           const flowApiUrl  = metodosPago.flow_sandbox ? 'https://sandbox.flow.cl/api' : 'https://www.flow.cl/api';
@@ -859,7 +858,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, seguros, ac
       }
 
       // Mercado Pago — si está conectado y el servicio tiene precio → redirigir al pago antes de confirmar
-      const useMP = !!(metodosPago.mp_connected && metodosPago.mp_access_token && precio > 0);
+      const useMP = !!(medAi.mercadopago && precio > 0);
       if (useMP) {
         try {
           let mpToken = metodosPago.mp_access_token;

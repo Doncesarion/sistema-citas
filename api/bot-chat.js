@@ -1,4 +1,5 @@
 import { estadoCuenta } from '../lib/cuenta.js';
+import { mediosHabilitados, nombresMedios } from '../lib/pagos.js';
 import crypto from 'crypto';
 import { ultimos8, fechaLarga, marcarConfirmacion } from '../lib/whatsapp.js';
 import { atenderDueno } from '../lib/agente-dueno.js';
@@ -1690,13 +1691,12 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
         }
         function buildPagoHtml(mp, db) {
           if (!mp) return '';
-          const activos = [];
-          if (mp.webpay)        activos.push('Webpay / Transbank');
-          if (mp.transferencia) activos.push('Transferencia bancaria');
-          if (mp.efectivo)      activos.push('Efectivo en el local');
+          // Solo medios activados y con configuración completa (lib/pagos.js)
+          const med = mediosHabilitados(mp, db);
+          const activos = nombresMedios({ ...med, mercadopago: false, klap: false, flow: false });
           if (!activos.length) return '';
           let bancoRows = '';
-          if (mp.transferencia && db && Object.keys(db).length) {
+          if (med.transferencia) {
             const filas = [];
             if (db.banco)  filas.push(`Banco: ${he(db.banco)}`);
             if (db.tipo)   filas.push(`Tipo: ${he(db.tipo)}`);

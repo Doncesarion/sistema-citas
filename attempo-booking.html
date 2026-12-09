@@ -740,7 +740,7 @@ const st = { svc: null, prof: null, fecha: null, hora: null, modalidad: null };
 
   try {
     const r = await fetch(
-      `${SURL}/rest/v1/clientes_sistema?booking_slug=eq.${encodeURIComponent(slug)}&select=id,nombre_negocio,servicios,direccion,descripcion,rubro,email,metodos_pago,datos_banco,horario_negocio,descanso_minutos,ubicaciones,banner_url,logo_url,activo,plan,fecha_expiracion&limit=1`,
+      `${SURL}/rest/v1/clientes_sistema?booking_slug=eq.${encodeURIComponent(slug)}&select=id,nombre_negocio,servicios,direccion,descripcion,rubro,email,horario_negocio,descanso_minutos,ubicaciones,banner_url,logo_url,activo,plan,fecha_expiracion&limit=1`,
       { headers: SH }
     );
     const rows = await r.json();
@@ -749,6 +749,12 @@ const st = { svc: null, prof: null, fecha: null, hora: null, modalidad: null };
 
     negocioData    = rows[0];
     clienteId      = rows[0].id;
+    // Medios de pago: vienen del servidor ya validados (sin keys). Solo aparecen los configurados por completo.
+    negocioData.metodos_pago = {}; negocioData.datos_banco = {};
+    try {
+      const rm = await fetch(`/api/crear-cita?medios_cid=${encodeURIComponent(clienteId)}`);
+      if (rm.ok) { const md = await rm.json(); negocioData.metodos_pago = md.metodos_pago || {}; negocioData.datos_banco = md.datos_banco || {}; }
+    } catch(_) {}
     horarioNegocio = rows[0].horario_negocio || null;
 
     document.getElementById('biz-name').textContent   = negocioData.nombre_negocio;
@@ -1627,15 +1633,15 @@ async function confirmar() {
     if (precio && tienePago && !tieneMP && !tieneKlap && mp.transferencia) {
       const hasBanco = db.banco || db.cuenta;
       let rows = '';
-      if (db.nombre)    rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Titular</span><span>${db.nombre}</span></div>`;
-      if (db.rut)       rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">RUT</span><span>${db.rut}</span></div>`;
-      if (db.banco)     rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Banco</span><span>${db.banco}</span></div>`;
-      if (db.tipo)      rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Tipo de cuenta</span><span>${db.tipo}</span></div>`;
-      if (db.cuenta)    rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Número de cuenta</span><span style="font-family:var(--mono)">${db.cuenta}</span></div>`;
-      if (db.email)     rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Email comprobante</span><span>${db.email}</span></div>`;
-      if (db.telefono)  rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Teléfono</span><span>${db.telefono}</span></div>`;
+      if (db.nombre)    rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Titular</span><span>${esc(db.nombre)}</span></div>`;
+      if (db.rut)       rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">RUT</span><span>${esc(db.rut)}</span></div>`;
+      if (db.banco)     rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Banco</span><span>${esc(db.banco)}</span></div>`;
+      if (db.tipo)      rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Tipo de cuenta</span><span>${esc(db.tipo)}</span></div>`;
+      if (db.cuenta)    rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Número de cuenta</span><span style="font-family:var(--mono)">${esc(db.cuenta)}</span></div>`;
+      if (db.email)     rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Email comprobante</span><span>${esc(db.email)}</span></div>`;
+      if (db.telefono)  rows += `<div class="c-row" style="font-size:13px"><span style="color:var(--t3)">Teléfono</span><span>${esc(db.telefono)}</span></div>`;
       document.getElementById('cf-pagos-titulo').textContent = 'Transferencia bancaria';
-      document.getElementById('cf-pagos-list').innerHTML = `<div>${hasBanco ? rows : '<div style="font-size:13px;color:var(--t3)">Los datos de transferencia llegaron a tu correo de confirmación.</div>'}</div>`;
+      document.getElementById('cf-pagos-list').innerHTML = `<div>${hasBanco ? rows : '<div style="font-size:13px;color:var(--t3)">Coordina el pago directamente con el profesional.</div>'}</div>`;
       document.getElementById('cf-pagos').style.display = 'block';
       if (window._citaIdConfirmada) {
         document.getElementById('cf-ref-transferencia').style.display = 'block';

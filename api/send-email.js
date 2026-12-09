@@ -1,3 +1,4 @@
+import { mediosHabilitados } from '../lib/pagos.js';
 import { cuentaBloqueada, estadoCuenta, sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
@@ -1530,11 +1531,13 @@ ${bannerBlock}
 
 function buildPagoHtml(metodos_pago, datos_banco) {
   if (!metodos_pago) return '';
+  // Transferencia solo si está activada Y los datos bancarios están completos (lib/pagos.js)
+  const med = mediosHabilitados(metodos_pago, datos_banco);
   const activos = [];
-  if (metodos_pago.transferencia) activos.push('Transferencia bancaria');
+  if (med.transferencia) activos.push('Transferencia bancaria');
   if (!activos.length) return '';
   let bancoRows = '';
-  if (metodos_pago.transferencia && datos_banco && Object.keys(datos_banco).length) {
+  if (med.transferencia) {
     const d = datos_banco;
     const filas = [];
     if (d.banco)  filas.push(`Banco: ${he(d.banco)}`);
