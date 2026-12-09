@@ -38,14 +38,17 @@
   // Registro de actividad: envía el nombre de quien usa el panel en cada llamada a /api
   try {
     var _nom = (JSON.parse(localStorage.getItem('attempo_user') || '{}').nombre || '').slice(0, 60);
-    if (!_nom || !window.fetch) return;
+    if (!window.fetch) return;
     var _f = window.fetch.bind(window);
     window.fetch = function(input, init) {
       try {
         var url = typeof input === 'string' ? input : (input && input.url) || '';
         if (/^(\/api\/|https:\/\/app\.attempo\.cl\/api\/)/.test(url)) {
           var h = new Headers((init && init.headers) || (typeof input !== 'string' && input.headers) || {});
-          if (!h.has('x-actor-nombre')) h.set('x-actor-nombre', encodeURIComponent(_nom));
+          if (_nom && !h.has('x-actor-nombre')) h.set('x-actor-nombre', encodeURIComponent(_nom));
+          // Superadmin viendo el panel de un cliente: así el servidor no le corta el acceso a cuentas bloqueadas
+          var _uImp = JSON.parse(localStorage.getItem('attempo_user') || '{}');
+          if (_uImp._impersonando && !h.has('x-sa-token')) { var _saT = localStorage.getItem('sa_token') || localStorage.getItem('attempo_sa_impersona'); if (_saT) h.set('x-sa-token', _saT); }
           init = Object.assign({}, init || {}, { headers: h });
         }
       } catch(_) {}

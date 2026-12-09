@@ -1,3 +1,4 @@
+import { sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import { verificarTokenPago, montoPlanConIva, PRECIOS_PLAN } from '../lib/trial.js';
 import { loadP12, parseCaf, buildDteXml, signDte, wrapEnvioDte, sendToSii } from '../lib/dte.js';
@@ -1747,6 +1748,9 @@ async function handleMPCreate(req, res, session) {
 }
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  const _pagoPlan = ['suscripcion', 'renovar_trial', 'renovar'].includes(req.body?.tipo);
+  if (!_pagoPlan && await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   // Flow redirige el browser aquí después del pago (puede ser iframe o navegación directa)
   if (req.query?.ret === '1') {
     const dest = req.query.tipo === 'cita'

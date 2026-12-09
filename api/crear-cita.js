@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { actorPanel } from '../lib/actividad.js';
-import { estadoCuenta, MSG_AGENDA_NO_DISPONIBLE } from '../lib/cuenta.js';
+import { estadoCuenta, MSG_AGENDA_NO_DISPONIBLE, sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
@@ -198,6 +198,8 @@ async function isEmailLookupRateLimited(ip) {
 }
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  if (await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
   const KEY = process.env.SUPABASE_SERVICE_KEY;
   const _interna = !!process.env.INTERNAL_API_SECRET && req.headers['x-internal-key'] === process.env.INTERNAL_API_SECRET;

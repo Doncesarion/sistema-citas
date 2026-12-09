@@ -1,4 +1,4 @@
-import { cuentaBloqueada, estadoCuenta } from '../lib/cuenta.js';
+import { cuentaBloqueada, estadoCuenta, sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
 import { enviarConfirmacionCita, sharedWaConfig } from '../lib/whatsapp.js';
@@ -716,6 +716,8 @@ async function procesarEvaluaciones(sh, shJson) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  if (await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   const sh    = { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}` };
   const shJson = { ...sh, 'Content-Type': 'application/json' };
 

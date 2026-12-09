@@ -1,3 +1,4 @@
+import { sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import { actorPanel } from '../lib/actividad.js';
 
@@ -51,6 +52,8 @@ function verifySaToken(token) {
 }
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  if (await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   if (req.method === 'OPTIONS') return res.status(200).end();
 
   const session = verifySessionToken(req.headers['x-session-token']);
