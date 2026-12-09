@@ -732,10 +732,10 @@ export default async function handler(req, res) {
       }
     }
 
-    let direccion = null, email_negocio = null, emails_cc = [], metodos_pago = null, datos_banco = null, google_refresh_token = null, google_calendar_id = null, logo_negocio = null;
+    let direccion = null, email_negocio = null, emails_cc = [], metodos_pago = null, datos_banco = null, google_refresh_token = null, google_calendar_id = null, logo_negocio = null, serviciosCatalogo = [];
     try {
       const rc = await fetch(
-        `${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=direccion,email,emails_cc,metodos_pago,datos_banco,google_refresh_token,google_calendar_id,logo_url&limit=1`,
+        `${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=direccion,email,emails_cc,metodos_pago,datos_banco,google_refresh_token,google_calendar_id,logo_url,servicios&limit=1`,
         { headers: sh }
       );
       const rcBody = await rc.json();
@@ -749,6 +749,7 @@ export default async function handler(req, res) {
       google_refresh_token = cli?.google_refresh_token || null;
       google_calendar_id   = cli?.google_calendar_id   || null;
       logo_negocio         = (cli?.logo_url && !cli.logo_url.startsWith('data:')) ? cli.logo_url : null;
+      serviciosCatalogo    = Array.isArray(cli?.servicios) ? cli.servicios : [];
     } catch(e) { console.error('crear-cita: clientes_sistema exception:', e.message); }
 
     // Fetch email del especialista para Reply-To
@@ -781,11 +782,21 @@ export default async function handler(req, res) {
     const flowSandbox   = metodos_pago?.flow_sandbox;
     const precioNum     = precio ? Math.round(Number(String(precio).replace(/\./g, '').replace(',', '.'))) : 0;
     const precioFlow    = metodos_pago?.aplica_iva ? Math.round(precioNum * 1.19) : precioNum;
-    const depositoTipo  = metodos_pago?.deposito_tipo  || 'completo';
-    const depositoValor = Number(metodos_pago?.deposito_valor || 0);
+    // Deposit config: service-level (dep_tipo/dep_valor) overrides global setting
+    let depositoTipo, depositoValor;
+    if (serviciosCatalogo.length && servicio) {
+      const srvMatch = serviciosCatalogo.find(s => s.nombre === servicio);
+      if (srvMatch?.dep_tipo) { depositoTipo = srvMatch.dep_tipo; depositoValor = Number(srvMatch.dep_valor || 0); }
+    }
+    if (!depositoTipo) {
+      depositoTipo  = metodos_pago?.deposito_tipo  || 'completo';
+      depositoValor = Number(metodos_pago?.deposito_valor || 0);
+    }
     let montoACobrar = precioNum;
     let esDeposito = false;
-    if (precioNum > 0 && depositoTipo === 'porcentaje' && depositoValor > 0 && depositoValor < 100) {
+    if (depositoTipo === 'sin_anticipo') {
+      montoACobrar = 0;
+    } else if (precioNum > 0 && depositoTipo === 'porcentaje' && depositoValor > 0 && depositoValor < 100) {
       montoACobrar = Math.round(precioNum * depositoValor / 100);
       esDeposito = true;
     } else if (precioNum > 0 && depositoTipo === 'monto_fijo' && depositoValor > 0 && depositoValor < precioNum) {
@@ -797,7 +808,7 @@ export default async function handler(req, res) {
 
     let flow_error = null;
     // Flow solo se genera cuando el admin elige explícitamente "link_flow" — no en booking público
-    const generarFlow = esLinkFlow && flowApiKey && flowSecretKey && precioNum > 0;
+    const generarFlow = esLinkFlow && flowApiKey && flowSecretKey && montoACobrar > 0;
     if (generarFlow) {
       const flowApiUrl = flowSandbox ? 'https://sandbox.flow.cl/api' : 'https://www.flow.cl/api';
       try {
@@ -847,7 +858,7 @@ export default async function handler(req, res) {
     let mp_url = null;
     let mp_error = null;
     const generarMP = !esPagoPresencial && !esLinkWebpay && !esLinkFlow &&
-                      metodos_pago?.mp_connected && metodos_pago?.mp_access_token && precioNum > 0;
+                      metodos_pago?.mp_connected && metodos_pago?.mp_access_token && montoACobrar > 0;
     if (generarMP) {
       try {
         let mpToken = metodos_pago.mp_access_token;
@@ -909,7 +920,7 @@ export default async function handler(req, res) {
     let klap_error = null;
     const klapApiKey = metodos_pago?.klap_api_key || process.env.KLAP_API_KEY;
     const generarKlap = !esPagoPresencial && !esLinkWebpay && !esLinkFlow && !esLinkMP &&
-                        klapApiKey && precioNum > 0;
+                        klapApiKey && montoACobrar > 0;
     if (generarKlap) {
       const klapSandbox = metodos_pago?.klap_sandbox !== false && !process.env.KLAP_PROD;
       const klapBase = klapSandbox ? 'https://api-pasarela-sandbox.mcdesaqa.cl' : 'https://api.pasarela.multicaja.cl';

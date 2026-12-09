@@ -5196,6 +5196,16 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
                 <option value="ambos">Ambas (paciente elige)</option>
               </select>
             </div>
+            <div style="display:flex;align-items:center;gap:8px">
+              <label style="font-size:12px;color:var(--t2);white-space:nowrap;flex-shrink:0">Anticipo</label>
+              <select id="srv-dep-tipo" class="fs" style="flex:1;font-size:12px" onchange="toggleSrvDep()">
+                <option value="">Config global (default)</option>
+                <option value="sin_anticipo">Sin anticipo para este servicio</option>
+                <option value="porcentaje">% del precio</option>
+                <option value="monto_fijo">Monto fijo en CLP</option>
+              </select>
+              <input id="srv-dep-valor" type="number" min="1" class="fi" style="width:80px;display:none" placeholder="30">
+            </div>
             <div id="srv-esps-wrap" style="display:none">
               <button type="button" onclick="toggleSrvEspsForm()" id="srv-esps-toggle" style="display:flex;align-items:center;gap:5px;background:none;border:none;cursor:pointer;font-size:11px;color:var(--a);padding:0;margin-bottom:0">
                 <span id="srv-esps-arrow">▶</span> Asignar a profesionales específicos
@@ -8625,6 +8635,10 @@ function renderServicios() {
           : espsAsig.map(e => `<span style="font-size:10px;background:var(--adim);color:var(--t2);border-radius:3px;padding:1px 5px;border:1px solid var(--b1)">${e.nombre}</span>`).join(' '))
         : '';
       const meta = [s.duracion ? s.duracion+' min' : '', s.precio ? '$'+Number(s.precio).toLocaleString('es-CL') : ''].filter(Boolean).join(' · ');
+      const depBadge = s.dep_tipo === 'sin_anticipo' ? '<span style="font-size:10px;background:rgba(239,68,68,0.08);color:#dc2626;border-radius:3px;padding:1px 5px;border:1px solid rgba(239,68,68,0.15)">Sin anticipo</span>'
+        : s.dep_tipo === 'porcentaje' ? `<span style="font-size:10px;background:rgba(108,92,228,0.08);color:var(--a);border-radius:3px;padding:1px 5px;border:1px solid rgba(108,92,228,0.15)">Anticipo ${s.dep_valor||'?'}%</span>`
+        : s.dep_tipo === 'monto_fijo' ? `<span style="font-size:10px;background:rgba(108,92,228,0.08);color:var(--a);border-radius:3px;padding:1px 5px;border:1px solid rgba(108,92,228,0.15)">Anticipo $${Number(s.dep_valor||0).toLocaleString('es-CL')}</span>`
+        : '';
       const modBadge = s.modalidad === 'online' ? '<span style="font-size:10px;background:rgba(0,177,234,0.1);color:#007a9e;border-radius:3px;padding:1px 6px;border:1px solid rgba(0,177,234,0.2)">Online</span>' : s.modalidad === 'ambos' ? '<span style="font-size:10px;background:rgba(108,92,228,0.08);color:var(--a);border-radius:3px;padding:1px 6px;border:1px solid rgba(108,92,228,0.15)">Presencial · Online</span>' : '';
       const sep = (ri < items.length - 1 || gi < cats.length - 1) ? 'border-bottom:1px solid var(--b1)' : '';
       return `<div style="display:flex;align-items:center;gap:8px;padding:6px 12px;${sep}">
@@ -8632,6 +8646,7 @@ function renderServicios() {
           <span style="font-size:13px;font-weight:500;color:var(--t1)">${s.nombre}</span>
           ${meta ? `<span style="font-size:11px;color:var(--t3)">${meta}</span>` : ''}
           ${modBadge}
+          ${depBadge}
           ${profTag}
           ${s.descripcion ? `<span style="font-size:11px;color:var(--t4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px" title="${s.descripcion}">${s.descripcion}</span>` : ''}
         </div>
@@ -8729,6 +8744,12 @@ function agregarServicio() {
   if (especialistas_ids.length) srv.especialistas_ids = especialistas_ids;
   else if (editIdx >= 0 && _serviciosCache[editIdx]?.especialistas_ids)
     srv.especialistas_ids = _serviciosCache[editIdx].especialistas_ids;
+  const _srvDepTipo = document.getElementById('srv-dep-tipo')?.value || '';
+  if (_srvDepTipo) {
+    srv.dep_tipo = _srvDepTipo;
+    const _srvDepVal = parseInt(document.getElementById('srv-dep-valor')?.value) || null;
+    if (_srvDepTipo !== 'sin_anticipo' && _srvDepVal) srv.dep_valor = _srvDepVal;
+  }
   if (editIdx >= 0) { _serviciosCache[editIdx] = srv; delete document.getElementById('srv-nombre')._editIdx; }
   else _serviciosCache.push(srv);
   actualizarDatalistCat();
@@ -8736,6 +8757,8 @@ function agregarServicio() {
   renderSrvEspsForm();
   ['srv-nombre','srv-duracion','srv-precio','srv-desc','srv-cat'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   const _modSel = document.getElementById('srv-modalidad'); if (_modSel) _modSel.value = 'presencial';
+  const _depEl = document.getElementById('srv-dep-tipo'); if (_depEl) _depEl.value = '';
+  toggleSrvDep();
   toggleSrvForm();
 }
 
@@ -8753,6 +8776,9 @@ function editarServicio(idx) {
   set('srv-desc',     s.descripcion ?? '');
   set('srv-cat',      s.categoria ?? '');
   set('srv-modalidad', s.modalidad ?? 'presencial');
+  const _dSel = document.getElementById('srv-dep-tipo'); if (_dSel) _dSel.value = s.dep_tipo || '';
+  const _dVal = document.getElementById('srv-dep-valor'); if (_dVal) _dVal.value = s.dep_valor ?? '';
+  toggleSrvDep();
   // Marcar como edición en curso (elimina el original al agregar)
   document.getElementById('srv-nombre')._editIdx = idx;
   document.getElementById('srv-nombre').focus();
@@ -8974,6 +9000,15 @@ function toggleBancoDatos() {
 
 function toggleFlowDatos() { /* oculto — reservado para uso futuro */ }
 function toggleWebpayDatos() { /* oculto — reservado para uso futuro */ }
+
+function toggleSrvDep() {
+  const sel = document.getElementById('srv-dep-tipo')?.value || '';
+  const inp = document.getElementById('srv-dep-valor');
+  if (!inp) return;
+  if (sel === 'porcentaje') { inp.style.display = ''; inp.placeholder = '30'; inp.max = '99'; }
+  else if (sel === 'monto_fijo') { inp.style.display = ''; inp.placeholder = '5000'; inp.removeAttribute('max'); }
+  else inp.style.display = 'none';
+}
 
 function toggleDepositoValor() {
   const sel = document.querySelector('input[name="deposito-tipo"]:checked')?.value || 'completo';
