@@ -781,6 +781,19 @@ export default async function handler(req, res) {
     const flowSandbox   = metodos_pago?.flow_sandbox;
     const precioNum     = precio ? Math.round(Number(String(precio).replace(/\./g, '').replace(',', '.'))) : 0;
     const precioFlow    = metodos_pago?.aplica_iva ? Math.round(precioNum * 1.19) : precioNum;
+    const depositoTipo  = metodos_pago?.deposito_tipo  || 'completo';
+    const depositoValor = Number(metodos_pago?.deposito_valor || 0);
+    let montoACobrar = precioNum;
+    let esDeposito = false;
+    if (precioNum > 0 && depositoTipo === 'porcentaje' && depositoValor > 0 && depositoValor < 100) {
+      montoACobrar = Math.round(precioNum * depositoValor / 100);
+      esDeposito = true;
+    } else if (precioNum > 0 && depositoTipo === 'monto_fijo' && depositoValor > 0 && depositoValor < precioNum) {
+      montoACobrar = depositoValor;
+      esDeposito = true;
+    }
+    const saldoPendiente    = precioNum - montoACobrar;
+    const montoDepositoFlow = metodos_pago?.aplica_iva ? Math.round(montoACobrar * 1.19) : montoACobrar;
 
     let flow_error = null;
     // Flow solo se genera cuando el admin elige explícitamente "link_flow" — no en booking público
@@ -793,7 +806,7 @@ export default async function handler(req, res) {
           commerceOrder:   String(cita.id),
           subject:         `Cita ${servicio || 'médica'}${negocio_nombre ? ' — ' + negocio_nombre : ''}`.slice(0, 255),
           currency:        'CLP',
-          amount:          String(precioFlow),
+          amount:          String(montoDepositoFlow),
           email:           email_paciente,
           urlConfirmation: `${BASE_URL}/api/flow-confirm?cid=${cliente_id}`,
           urlReturn:       `${BASE_URL}/api/flow-return?tipo=cita${slug ? '&slug=' + encodeURIComponent(slug) : ''}`,
@@ -840,7 +853,7 @@ export default async function handler(req, res) {
         let mpToken = metodos_pago.mp_access_token;
         const manageLink = manageShortUrl(cita.id);
         const prefBody = {
-          items: [{ title: `${servicio || 'Cita'} — ${negocio_nombre || ''}`.slice(0, 255), quantity: 1, unit_price: precioNum, currency_id: 'CLP' }],
+          items: [{ title: `${servicio || 'Cita'} — ${negocio_nombre || ''}`.slice(0, 255), quantity: 1, unit_price: montoACobrar, currency_id: 'CLP' }],
           payer: email_paciente ? { email: email_paciente } : undefined,
           external_reference: `CITA-${cita.id}`,
           back_urls: { success: `${manageLink}&pago=ok`, failure: `${manageLink}&pago=error`, pending: manageLink },
@@ -906,7 +919,7 @@ export default async function handler(req, res) {
           headers: { apikey: klapApiKey, 'Content-Type': 'application/json' },
           body: JSON.stringify({
             reference_id: cita.id,
-            amount: { currency: 'CLP', total: precioNum },
+            amount: { currency: 'CLP', total: montoACobrar },
             description: `Pago de cita${servicio ? ' — ' + servicio : ''}`,
             methods: ['tarjetas'],
             user: { email: cita.email_paciente || undefined, first_name: (cita.nombre_paciente || '').split(' ')[0] || undefined, last_name: (cita.nombre_paciente || '').split(' ').slice(1).join(' ') || undefined, phone: (cita.tel_paciente || '').replace(/^\+/, '') || undefined},
@@ -988,7 +1001,7 @@ export default async function handler(req, res) {
               'List-Unsubscribe': '<mailto:contacto@attempo.cl?subject=unsubscribe>',
               'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'
             },
-            html: emailHtml({ nombre_paciente, nombre_especialista, fechaFmt, hora, servicio, negocio_nombre, direccion, email_negocio, cita_id: cita.id, duracion, precio, metodos_pago, datos_banco, flow_url, mp_url, klap_url, logo_negocio, video_url })
+            html: emailHtml({ nombre_paciente, nombre_especialista, fechaFmt, hora, servicio, negocio_nombre, direccion, email_negocio, cita_id: cita.id, duracion, precio, metodos_pago, datos_banco, flow_url, mp_url, klap_url, logo_negocio, video_url, monto_cobrar: esDeposito ? montoACobrar : null, saldo_pendiente: esDeposito ? saldoPendiente : null })
           })
         });
         if (!emailRes.ok) {
@@ -1181,7 +1194,7 @@ function buildPagoHtml(metodos_pago, datos_banco, { tieneOnline = false } = {}) 
   return `<tr><td style="padding:10px 0 4px;border-top:1px solid #ede9fe;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Transferencia bancaria</span><br><span style="color:#2d2d2d;font-size:13px;">Los datos de pago se incluyen abajo</span></td></tr>${bancoRows}`;
 }
 
-function emailHtml({ nombre_paciente, nombre_especialista, fechaFmt, hora, servicio, negocio_nombre, direccion, email_negocio, cita_id, duracion, precio, metodos_pago, datos_banco, flow_url, mp_url, klap_url, logo_negocio, video_url }) {
+function emailHtml({ nombre_paciente, nombre_especialista, fechaFmt, hora, servicio, negocio_nombre, direccion, email_negocio, cita_id, duracion, precio, metodos_pago, datos_banco, flow_url, mp_url, klap_url, logo_negocio, video_url, monto_cobrar, saldo_pendiente }) {
   const np  = htmlEscape(nombre_paciente);
   const ne  = htmlEscape(nombre_especialista || 'Profesional');
   const sv  = htmlEscape(servicio || 'Consulta');
@@ -1211,7 +1224,7 @@ function emailHtml({ nombre_paciente, nombre_especialista, fechaFmt, hora, servi
     <tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Hora</span><br><span style="color:#2d2d2d;font-size:15px;">${htmlEscape(hora)}</span></td></tr>
     <tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Motivo</span><br><span style="color:#2d2d2d;font-size:15px;">${sv}</span></td></tr>
     ${dur ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Duración</span><br><span style="color:#2d2d2d;font-size:15px;">${dur}</span></td></tr>` : ''}
-    ${precioStr ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Total</span><br><span style="color:#6C5CE4;font-size:16px;font-weight:700;">${precioStr}</span></td></tr>` : ''}
+    ${precioStr ? (monto_cobrar ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Anticipo (reserva)</span><br><span style="color:#6C5CE4;font-size:16px;font-weight:700;">$${Number(monto_cobrar).toLocaleString('es-CL')}</span></td></tr><tr><td style="padding:4px 0 6px;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Saldo en consulta</span><br><span style="color:#2d2d2d;font-size:15px;">$${Number(saldo_pendiente).toLocaleString('es-CL')}</span></td></tr>` : `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Total</span><br><span style="color:#6C5CE4;font-size:16px;font-weight:700;">${precioStr}</span></td></tr>`) : ''}
     ${buildPagoHtml(metodos_pago, datos_banco, { tieneOnline: !!(mp_url || klap_url) })}
   </table>
   ${video_url ? `\

@@ -5305,6 +5305,38 @@ tr:hover td{background:rgba(108,92,228,.05);transition:background .1s}
         <input type="checkbox" id="pago-webpay" style="display:none">
         <input type="checkbox" id="pago-flow" style="display:none">
       </div>
+      <!-- Configuración de anticipo -->
+      <div class="card" style="padding:20px;margin-bottom:12px">
+        <div style="font-size:13px;font-weight:500;color:var(--t1);margin-bottom:4px">Anticipo al reservar</div>
+        <div style="font-size:12px;color:var(--t3);margin-bottom:16px">¿Cuánto cobras cuando el paciente reserva online con pago digital?</div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">
+            <input type="radio" name="deposito-tipo" id="dep-completo" value="completo" style="accent-color:var(--a);margin-top:2px" onchange="toggleDepositoValor()">
+            <div>
+              <div style="font-size:13px;font-weight:500;color:var(--t1)">Cobrar el total (100%)</div>
+              <div style="font-size:12px;color:var(--t3)">El paciente paga el precio completo al reservar</div>
+            </div>
+          </label>
+          <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">
+            <input type="radio" name="deposito-tipo" id="dep-porcentaje" value="porcentaje" style="accent-color:var(--a);margin-top:2px" onchange="toggleDepositoValor()">
+            <div>
+              <div style="font-size:13px;font-weight:500;color:var(--t1)">Porcentaje del precio</div>
+              <div style="font-size:12px;color:var(--t3)">Por ejemplo, 30% como anticipo para asegurar la hora</div>
+            </div>
+          </label>
+          <label style="display:flex;align-items:flex-start;gap:10px;cursor:pointer">
+            <input type="radio" name="deposito-tipo" id="dep-monto-fijo" value="monto_fijo" style="accent-color:var(--a);margin-top:2px" onchange="toggleDepositoValor()">
+            <div>
+              <div style="font-size:13px;font-weight:500;color:var(--t1)">Monto fijo en CLP</div>
+              <div style="font-size:12px;color:var(--t3)">Por ejemplo, $5.000 sin importar el precio del servicio</div>
+            </div>
+          </label>
+        </div>
+        <div id="dep-valor-row" style="display:none;margin-top:14px">
+          <label style="font-size:12px;color:var(--t3);display:block;margin-bottom:6px" id="dep-valor-label">Porcentaje (%)</label>
+          <input type="number" id="dep-valor" min="1" style="width:140px;padding:8px 12px;border:1px solid var(--b1);border-radius:var(--rl);font-size:14px;color:var(--t1)" placeholder="30">
+        </div>
+      </div>
       <!-- Sección Mercado Pago -->
       <div id="mp-datos" style="display:none">
         <div class="card" style="padding:20px;margin-bottom:12px;border:1.5px solid #009ee3">
@@ -8915,6 +8947,12 @@ async function cargarPagos() {
     toggleBancoDatos();
     toggleFlowDatos();
     toggleWebpayDatos();
+    // Anticipo
+    const depTipo = mp.deposito_tipo || 'completo';
+    const depRad  = document.querySelector(`input[name="deposito-tipo"][value="${depTipo}"]`);
+    if (depRad) depRad.checked = true;
+    if (el('dep-valor')) el('dep-valor').value = mp.deposito_valor || '';
+    toggleDepositoValor();
     // Mercado Pago: mostrar estado de conexión
     const mpConnected = !!mp.mp_connected && !!mp.mp_access_token;
     const mpStatus   = document.getElementById('mp-connect-status');
@@ -8936,6 +8974,25 @@ function toggleBancoDatos() {
 
 function toggleFlowDatos() { /* oculto — reservado para uso futuro */ }
 function toggleWebpayDatos() { /* oculto — reservado para uso futuro */ }
+
+function toggleDepositoValor() {
+  const sel = document.querySelector('input[name="deposito-tipo"]:checked')?.value || 'completo';
+  const row = document.getElementById('dep-valor-row');
+  const lbl = document.getElementById('dep-valor-label');
+  const inp = document.getElementById('dep-valor');
+  if (!row) return;
+  if (sel === 'porcentaje') {
+    row.style.display = 'block';
+    if (lbl) lbl.textContent = 'Porcentaje (%)';
+    if (inp) { inp.placeholder = '30'; inp.max = '99'; }
+  } else if (sel === 'monto_fijo') {
+    row.style.display = 'block';
+    if (lbl) lbl.textContent = 'Monto en CLP';
+    if (inp) { inp.placeholder = '5000'; inp.removeAttribute('max'); }
+  } else {
+    row.style.display = 'none';
+  }
+}
 
 async function guardarPagos(btn) {
   const cid = await getClienteId();
@@ -8963,6 +9020,9 @@ async function guardarPagos(btn) {
     webpay_sandbox:        el('webpay-sandbox')?.checked              || false,
     klap_api_key:          el('klap-api-key')?.value.trim()           || '',
     klap_sandbox:          el('klap-sandbox')?.checked                || false,
+    // Anticipo al reservar
+    deposito_tipo:  document.querySelector('input[name="deposito-tipo"]:checked')?.value || 'completo',
+    deposito_valor: Number(document.getElementById('dep-valor')?.value || 0) || 0,
     // Mercado Pago: preservar tokens OAuth (no se editan desde este form)
     mp_connected:    _mpExist.mp_connected    || false,
     mp_access_token: _mpExist.mp_access_token || null,
