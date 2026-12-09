@@ -1,3 +1,4 @@
+import { cuentaBloqueada, estadoCuenta } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import PDFDocument from 'pdfkit';
 import { enviarConfirmacionCita, sharedWaConfig } from '../lib/whatsapp.js';
@@ -173,8 +174,14 @@ async function procesarReactivacion(sh, shJson) {
 
   const ahora    = Date.now();
   const enviadas = [];
+  const _estadoCache = {};
 
   for (const s of sesiones) {
+    // Cuenta dada de baja o prueba vencida → sin mensajes de seguimiento
+    if (s.cliente_id && s.cliente_id !== process.env.ATTEMPO_VENTAS_CLIENT_ID) {
+      if (!(s.cliente_id in _estadoCache)) _estadoCache[s.cliente_id] = (await estadoCuenta(SUPABASE_URL, sh, s.cliente_id)).habilitada;
+      if (!_estadoCache[s.cliente_id]) continue;
+    }
     const minutos = (ahora - new Date(s.last_client_message_at).getTime()) / 60000;
     const count   = s.follow_up_count ?? 0;
 
@@ -290,11 +297,13 @@ async function procesarRecordatorios(sh, shJson, soloClienteId = null) {
   try {
     const filtroIdParam = soloClienteId ? `&id=eq.${soloClienteId}` : '';
     const rCli = await fetch(
-      `${SUPABASE_URL}/rest/v1/clientes_sistema?select=id,email,nombre_negocio,direccion,logo_url,recordatorios_config,canales_meta,tipo_plan,rec_mes_count,rec_mes_key,rec_mes_limit_extra,rec_limite_extra_mensual${filtroIdParam}`,
+      `${SUPABASE_URL}/rest/v1/clientes_sistema?select=id,email,nombre_negocio,direccion,logo_url,recordatorios_config,canales_meta,tipo_plan,rec_mes_count,rec_mes_key,rec_mes_limit_extra,rec_limite_extra_mensual,activo,plan,fecha_expiracion${filtroIdParam}`,
       { headers: sh }
     );
-    const clientes = await rCli.json();
-    if (!Array.isArray(clientes)) return { enviados, errores: ['Error cargando clientes'] };
+    const clientesTodos = await rCli.json();
+    if (!Array.isArray(clientesTodos)) return { enviados, errores: ['Error cargando clientes'] };
+    // Cuentas dadas de baja o con prueba vencida no envían recordatorios
+    const clientes = clientesTodos.filter(c => !cuentaBloqueada(c));
 
     const mesActual = new Date().toISOString().slice(0, 7);
 
@@ -483,8 +492,8 @@ async function procesarConfirmacionesWa(sh, soloClienteId = null) {
   if (!sharedWaConfig().ready) return { ...resultado, omitido: 'WhatsApp de attempo no configurado' };
   try {
     const filtro = soloClienteId ? `&id=eq.${soloClienteId}` : '';
-    const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?confirmacion_wa_activa=eq.true&select=id,nombre_negocio${filtro}`, { headers: sh });
-    const clientes = await rCli.json();
+    const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?confirmacion_wa_activa=eq.true&select=id,nombre_negocio,activo,plan,fecha_expiracion${filtro}`, { headers: sh });
+    const clientes = ((await rCli.json()) || []).filter?.(c => !cuentaBloqueada(c));
     if (!Array.isArray(clientes) || !clientes.length) return resultado;
 
     const desde = fechaHoraStgo(Date.now() + 2 * 3600 * 1000);
@@ -599,11 +608,11 @@ async function procesarEvaluaciones(sh, shJson) {
     const negocioMap = {};
     if (clienteIds.length) {
       const rClis = await fetch(
-        `${SUPABASE_URL}/rest/v1/clientes_sistema?id=in.(${clienteIds.join(',')})&select=id,nombre_negocio,email`,
+        `${SUPABASE_URL}/rest/v1/clientes_sistema?id=in.(${clienteIds.join(',')})&select=id,nombre_negocio,email,activo,plan,fecha_expiracion`,
         { headers: sh }
       );
       const clis = await rClis.json().catch(() => []);
-      if (Array.isArray(clis)) clis.forEach(c => { negocioMap[c.id] = { nombre: c.nombre_negocio || 'tu negocio', email: c.email || null }; });
+      if (Array.isArray(clis)) clis.forEach(c => { negocioMap[c.id] = { nombre: c.nombre_negocio || 'tu negocio', email: c.email || null, bloqueada: cuentaBloqueada(c) }; });
     }
 
     // Hora actual en Santiago (como número comparable)
@@ -615,6 +624,8 @@ async function procesarEvaluaciones(sh, shJson) {
     const ahoraFechaStgo = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
 
     for (const cita of citas) {
+      // Cuenta dada de baja o prueba vencida → no se envía encuesta
+      if (negocioMap[cita.cliente_id]?.bloqueada) continue;
       // Comparar fecha y hora de la cita con hora actual Santiago
       const citaFecha = cita.fecha || '';
       const [citaH, citaM] = (cita.hora || '00:00').split(':').map(Number);

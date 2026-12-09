@@ -406,6 +406,15 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Link inválido. Usa el enlace original de tu email de confirmación.' });
     }
 
+    // Cuenta dada de baja o prueba vencida → no se puede cancelar ni reagendar por link
+    if (accion !== 'feedback') {
+      const [cg] = await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${encodeURIComponent(id)}&select=cliente_id&limit=1`, { headers: sh }).then(r => r.json()).catch(() => []);
+      if (cg?.cliente_id) {
+        const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cg.cliente_id);
+        if (!habilitada) return res.status(403).json({ error: MSG_AGENDA_NO_DISPONIBLE, cuenta_inactiva: true });
+      }
+    }
+
     // ── FEEDBACK ──────────────────────────────────────────────────────────────
     if (accion === 'feedback') {
       const { rating, comentario } = req.body;

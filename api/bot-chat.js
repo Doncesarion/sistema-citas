@@ -80,6 +80,13 @@ export default async function handler(req, res) {
 
   if (!ANTHROPIC_KEY) return res.status(500).json({ error: 'API key no configurada' });
 
+  // — Cuenta dada de baja o prueba vencida → el bot no responde, no agenda, no gestiona citas
+  //   ni atiende al dueño. El canal de ventas de attempo nunca se bloquea.
+  if (!isAttempoChannel) {
+    const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cliente_id);
+    if (!habilitada) return res.status(200).json({ respuesta: '', pausa: false, cuenta_inactiva: true });
+  }
+
   // ── Modo dueño (solo desde el webhook, con clave interna ya verificada arriba) ──
   if (incomingBody.modo === 'dueno') {
     if (canal !== 'whatsapp' || !metaAccessToken || !metaChannelValue) return res.status(400).json({ error: 'Datos incompletos' });
@@ -974,12 +981,6 @@ HOY ES: ${hoyVentas}${leadContexto}`;
     return res.status(200).json({ respuesta: respuestaVentas || 'Un momento, intenta de nuevo.', cita_creada: null });
   }
   // ── FIN MODO VENTAS ───────────────────────────────────────────────────────
-
-  // — Cuenta dada de baja o prueba vencida → el bot no responde ni agenda —
-  {
-    const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cliente_id);
-    if (!habilitada) return res.status(200).json({ respuesta: '', pausa: false, cuenta_inactiva: true });
-  }
 
   // — Check canal activo —
   const canalActivo = botConfig['activo_' + canal];
