@@ -1037,7 +1037,7 @@ export default async function handler(req, res) {
       }).catch(e => console.error('crear-cita: patch confirmed error:', e.message));
     }
 
-    return res.json({ ok: true, cita, flow_url, solo_flow: soloFlow, flow_error, mp_url, solo_mp: soloMP, mp_error, klap_url, solo_klap: soloKlap, klap_error, manage_token: cita?.id ? generateManageToken(cita.id) : null, manage_url: cita?.id ? manageShortUrl(cita.id) : null });
+    return res.json({ ok: true, cita, flow_url, solo_flow: soloFlow, flow_error, mp_url, solo_mp: soloMP, mp_error, klap_url, solo_klap: soloKlap, klap_error, manage_token: cita?.id ? generateManageToken(cita.id) : null, manage_url: cita?.id ? manageShortUrl(cita.id) : null, monto_cobrar: esDeposito ? montoACobrar : null, saldo_pendiente: esDeposito ? saldoPendiente : null });
   } catch (e) {
     console.error('crear-cita exception:', e.message);
     return res.status(500).json({ error: 'Error interno' });

@@ -1172,6 +1172,7 @@ FLUJO PARA AGENDAR UNA CITA — sigue SIEMPRE este orden exacto, sin saltarte pa
 
 RESPUESTA TRAS CREAR CITA (solo después de que crear_cita retorne ok:true):
 "¡Listo [nombre]! Tu cita quedó confirmada para el [fecha] a las [hora] con [profesional]. 📅"
+Si crear_cita retorna pago_url (no null), el profesional cobra un anticipo y la cita queda pendiente de pago. En ese caso escribe algo como: "Para confirmar tu hora, paga el anticipo aquí: [pago_url]" — pon el link directamente en el mensaje (no markdown, no código). Si retorna deposito.monto_cobrar, puedes mencionar el monto antes del link. No uses el mensaje de cita confirmada en este caso; la cita se confirma cuando el paciente paga.
 
 ESCALACIÓN A HUMANO:
 Si el paciente pide hablar directamente con una persona del equipo o dice explícitamente que no quiere seguir con el bot:
@@ -1646,6 +1647,30 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
     const email_negocio = emailNegocio;
     const direccion     = direccionNegocio;
 
+    // Llamar a crear-cita: Google Calendar + link de pago (awaited para obtener la URL)
+    let pago_url = null, monto_cobrar_bot = null, saldo_pendiente_bot = null;
+    if (cita?.id) {
+      try {
+        const gcResp = await fetch(`${BASE_URL}/api/crear-cita`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_SECRET || '' },
+          body: JSON.stringify({
+            _cita_id_ya_creada: cita.id, cliente_id,
+            especialista_id: especialista_id || null, nombre_especialista: nombre_especialista || null,
+            nombre_paciente, tel_paciente: tel_paciente || null, email_paciente: null,
+            negocio_nombre: negocioNombre || null, servicio: servicio || 'Consulta',
+            fecha, hora, duracion: duracion || null, precio: precio || null
+          })
+        });
+        if (gcResp.ok) {
+          const gcData = await gcResp.json();
+          pago_url           = gcData.mp_url || gcData.klap_url || gcData.flow_url || null;
+          monto_cobrar_bot   = gcData.monto_cobrar   || null;
+          saldo_pendiente_bot = gcData.saldo_pendiente || null;
+        }
+      } catch(e) { console.error('bot-chat: crear-cita GC+pago error:', e.message); }
+    }
+
     // Enviar email de confirmación directamente desde aquí
     if (email_paciente && process.env.RESEND_API_KEY) {
       console.log('bot-chat: enviando email confirmación');
@@ -1704,17 +1729,18 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
   <p style="margin:0;color:rgba(255,255,255,0.85);font-size:13px;">Todo a tu tiempo</p>
 </td></tr>
 <tr><td style="padding:32px;text-align:center;">
-  <h2 style="margin:0 0 6px;color:#2d2d2d;font-size:20px;">¡Cita confirmada! 🎉</h2>
-  <p style="margin:0 0 24px;color:#6b7280;font-size:14px;">Hola <strong>${he(nombre_paciente)}</strong>, tu hora está reservada.</p>
+  <h2 style="margin:0 0 6px;color:#2d2d2d;font-size:20px;">${pago_url ? '¡Hora apartada! Completa tu pago' : '¡Cita confirmada! 🎉'}</h2>
+  <p style="margin:0 0 24px;color:#6b7280;font-size:14px;">Hola <strong>${he(nombre_paciente)}</strong>, ${pago_url ? 'tu hora está reservada. Paga el anticipo para confirmarla.' : 'tu hora está reservada.'}</p>
   <table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f3ff;border-radius:12px;padding:20px;">
     ${nombre_especialista ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Profesional</span><br><span style="color:#2d2d2d;font-size:15px;">${he(nombre_especialista)}</span></td></tr>` : ''}
     <tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Fecha</span><br><span style="color:#2d2d2d;font-size:15px;">${he(fechaFmt)}</span></td></tr>
     <tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Hora</span><br><span style="color:#2d2d2d;font-size:15px;">${he(hora)}</span></td></tr>
     <tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Motivo</span><br><span style="color:#2d2d2d;font-size:15px;">${he(servicio || 'Consulta')}</span></td></tr>
     ${durStr ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Duración</span><br><span style="color:#2d2d2d;font-size:15px;">${he(durStr)}</span></td></tr>` : ''}
-    ${precioStr ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Total</span><br><span style="color:#6C5CE4;font-size:16px;font-weight:700;">${he(precioStr)}</span></td></tr>` : ''}
+    ${precioStr ? (monto_cobrar_bot ? `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Anticipo (reserva)</span><br><span style="color:#6C5CE4;font-size:16px;font-weight:700;">$${Number(monto_cobrar_bot).toLocaleString('es-CL')}</span></td></tr><tr><td style="padding:4px 0 6px;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Saldo en consulta</span><br><span style="color:#2d2d2d;font-size:15px;">$${Number(saldo_pendiente_bot).toLocaleString('es-CL')}</span></td></tr>` : `<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Total</span><br><span style="color:#6C5CE4;font-size:16px;font-weight:700;">${he(precioStr)}</span></td></tr>`) : ''}
     ${buildPagoHtml(metodos_pago, datos_banco)}
   </table>
+  ${pago_url ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;"><tr><td style="text-align:center;"><p style="margin:0 0 12px;color:#6b7280;font-size:13px;">Paga el anticipo para confirmar tu hora:</p><a href="${he(pago_url)}" target="_blank" style="display:inline-block;padding:13px 32px;background:#6C5CE4;color:#fff;text-decoration:none;border-radius:10px;font-size:15px;font-weight:700;">Pagar anticipo →</a></td></tr></table>` : ''}
   ${direccion ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;"><tr><td style="text-align:center;"><p style="margin:0 0 10px;color:#6b7280;font-size:13px;">📍 ${he(direccion)}</p><a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(direccion)}" target="_blank" style="display:inline-block;padding:10px 22px;background:#6C5CE4;color:#fff;text-decoration:none;border-radius:8px;font-size:13px;font-weight:600;">Ver en Google Maps</a></td></tr></table>` : ''}
   <p style="margin:20px 0 6px;color:#6b7280;font-size:13px;text-align:center;">¿Necesitas cambios? <a href="${BASE_URL}/gestionar-cita?id=${he(cita?.id)}&token=${generateManageToken(cita?.id)}" style="color:#6C5CE4;font-weight:600;text-decoration:none;">Cancelar o reagendar tu cita</a></p>
   ${email_negocio ? `<p style="margin:0;color:#9ca3af;font-size:12px;text-align:center;">También puedes enviarnos un mail a <a href="mailto:${he(email_negocio)}" style="color:#6C5CE4;text-decoration:none;">${he(email_negocio)}</a></p>` : ''}
@@ -1739,29 +1765,6 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
       }
     } else {
       console.log('bot-chat: email omitido — KEY:', !!process.env.RESEND_API_KEY);
-    }
-
-    // Llamar a crear-cita solo para Google Calendar (no email, cita ya creada)
-    if (cita?.id) {
-      fetch(`${BASE_URL}/api/crear-cita`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-internal-key': process.env.INTERNAL_API_SECRET || '' },
-        body: JSON.stringify({
-          _cita_id_ya_creada: cita.id,
-          cliente_id,
-          especialista_id:     especialista_id     || null,
-          nombre_especialista: nombre_especialista || null,
-          nombre_paciente,
-          tel_paciente:        tel_paciente        || null,
-          email_paciente:      null,
-          negocio_nombre:      negocioNombre       || null,
-          servicio:            servicio            || 'Consulta',
-          fecha,
-          hora,
-          duracion:            duracion            || null,
-          precio:              precio              || null
-        })
-      }).catch(e => console.error('bot-chat: crear-cita GC error:', e.message));
     }
 
     // Notificar al profesional que el bot agendó una cita
@@ -1800,7 +1803,9 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, acceso, seg
 
     return {
       ok: true,
-      cita_id:    cita?.id || null,
+      cita_id:   cita?.id || null,
+      pago_url,
+      deposito:  monto_cobrar_bot ? { monto_cobrar: monto_cobrar_bot, saldo_pendiente: saldo_pendiente_bot } : null,
       confirmacion: {
         nombre_paciente,
         nombre_especialista: nombre_especialista || null,
