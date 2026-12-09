@@ -1,3 +1,4 @@
+import { estadoCuenta } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import { actorPanel } from '../lib/actividad.js';
 
@@ -962,11 +963,15 @@ export default async function handler(req, res) {
 
   try {
     const [esp] = await fetch(
-      `${SUPABASE_URL}/rest/v1/especialistas?id=eq.${especialista_id}&select=horario`,
+      `${SUPABASE_URL}/rest/v1/especialistas?id=eq.${especialista_id}&select=horario,cliente_id`,
       { headers: sh }
     ).then(r => r.json());
 
     if (!esp) return res.json({ disponible: false });
+    if (esp.cliente_id) {
+      const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, esp.cliente_id);
+      if (!habilitada) return res.json({ disponible: false, cuenta_inactiva: true });
+    }
 
     const diasKey = ['dom','lun','mar','mie','jue','vie','sab'];
     const dia = esp.horario?.[diasKey[new Date(fecha + 'T12:00:00').getDay()]];

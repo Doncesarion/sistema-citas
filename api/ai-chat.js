@@ -1,3 +1,4 @@
+import { estadoCuenta, MSG_AGENDA_NO_DISPONIBLE } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import cursosHandler from '../lib/cursos.js';
 
@@ -315,6 +316,12 @@ HOY ES: ${hoy}`;
   const SUPABASE_KEY  = process.env.SUPABASE_SERVICE_KEY;
   const SUPABASE_URL  = 'https://xztqawulvrtjvtfixofy.supabase.co';
   const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
+
+  // ── Cuenta dada de baja o prueba vencida → sin chat de reservas ───────────
+  {
+    const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cliente_id);
+    if (!habilitada) return res.json({ reply: MSG_AGENDA_NO_DISPONIBLE, cuenta_inactiva: true });
+  }
 
   // ── Verificar límite de mensajes para planes chatbot ──────────────────────
   const LIMITES_CHATBOT = { inicio: 100, pro: 200, chatbot_2k: 2000, chatbot_5k: 5000, chatbot_8k: 8000 };

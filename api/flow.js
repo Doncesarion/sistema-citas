@@ -2180,7 +2180,7 @@ async function handleKlapReject(req, res) {
   const cita  = Array.isArray(rCita) ? rCita[0] : null;
   if (!cita) return res.status(200).json({ status: 'ok' });
   const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(cita.cliente_id)}&select=metodos_pago&limit=1`, { headers: sh }).then(r => r.json()).catch(() => null);
-  const apiKey = rCli?.[0]?.metodos_pago?.klap_api_key || process.env.KLAP_API_KEY;
+  const apiKey = rCli?.[0]?.metodos_pago?.klap_api_key;
   if (!validateKlapApikey(headerApikey, order, apiKey)) { console.error('klap_reject: Apikey inválida', cita_id); return res.status(200).json({ status: 'ok' }); }
   await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${encodeURIComponent(cita_id)}`, { method: 'PATCH', headers: { ...sh, Prefer: 'return=minimal' }, body: JSON.stringify({ estado: 'pending', estado_pago: 'rechazado', metodo_pago: 'klap' }) }).catch(e => console.error('klap_reject: patch error', e.message));
   console.log('klap_reject: pago rechazado cita', cita_id);

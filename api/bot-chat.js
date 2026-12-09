@@ -1,3 +1,4 @@
+import { estadoCuenta } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import { ultimos8, fechaLarga, marcarConfirmacion } from '../lib/whatsapp.js';
 import { atenderDueno } from '../lib/agente-dueno.js';
@@ -973,6 +974,12 @@ HOY ES: ${hoyVentas}${leadContexto}`;
     return res.status(200).json({ respuesta: respuestaVentas || 'Un momento, intenta de nuevo.', cita_creada: null });
   }
   // ── FIN MODO VENTAS ───────────────────────────────────────────────────────
+
+  // — Cuenta dada de baja o prueba vencida → el bot no responde ni agenda —
+  {
+    const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cliente_id);
+    if (!habilitada) return res.status(200).json({ respuesta: '', pausa: false, cuenta_inactiva: true });
+  }
 
   // — Check canal activo —
   const canalActivo = botConfig['activo_' + canal];

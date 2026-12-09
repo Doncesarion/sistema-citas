@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { actorPanel } from '../lib/actividad.js';
+import { estadoCuenta, MSG_AGENDA_NO_DISPONIBLE } from '../lib/cuenta.js';
 
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
@@ -660,6 +661,12 @@ export default async function handler(req, res) {
     }
   }
 
+  // Cuenta dada de baja o prueba gratuita vencida → no se aceptan reservas públicas ni del bot
+  if (!isAdmin) {
+    const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cliente_id);
+    if (!habilitada) return res.status(403).json({ error: MSG_AGENDA_NO_DISPONIBLE, cuenta_inactiva: true });
+  }
+
   try {
     let cita;
     if (citaIdYaCreada) {
@@ -918,7 +925,8 @@ export default async function handler(req, res) {
     // Klap checkout — booking público cuando hay API key configurada y no hay MP
     let klap_url = null;
     let klap_error = null;
-    const klapApiKey = metodos_pago?.klap_api_key || process.env.KLAP_API_KEY;
+    // Solo la key del propio negocio: nunca cobrar citas de clientes con la cuenta Klap de attempo
+    const klapApiKey = (metodos_pago?.klap_api_key || '').trim() || null;
     const generarKlap = !esPagoPresencial && !esLinkWebpay && !esLinkFlow && !esLinkMP &&
                         klapApiKey && montoACobrar > 0;
     if (generarKlap) {

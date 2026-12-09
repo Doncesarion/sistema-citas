@@ -698,6 +698,7 @@ body::before{
 </footer>
 
 <script>
+function _cuentaBloqueada(c){ if(!c) return true; if(c.activo===false) return true; return c.plan==='demo' && c.fecha_expiracion && c.fecha_expiracion < new Date().toISOString().split('T')[0]; }
 const SURL = 'https://xztqawulvrtjvtfixofy.supabase.co';
 const SKEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inh6dHFhd3VsdnJ0anZ0Zml4b2Z5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY3MTQ4OTgsImV4cCI6MjA5MjI5MDg5OH0.nMxUfN_pR3FImpO6l9MsYo9Z5B-0KU1ZHfbPor2qgu8';
 const SH = { apikey: SKEY, Authorization: `Bearer ${SKEY}` };
@@ -739,11 +740,12 @@ const st = { svc: null, prof: null, fecha: null, hora: null, modalidad: null };
 
   try {
     const r = await fetch(
-      `${SURL}/rest/v1/clientes_sistema?booking_slug=eq.${encodeURIComponent(slug)}&select=id,nombre_negocio,servicios,direccion,descripcion,rubro,email,metodos_pago,datos_banco,horario_negocio,descanso_minutos,ubicaciones,banner_url,logo_url&limit=1`,
+      `${SURL}/rest/v1/clientes_sistema?booking_slug=eq.${encodeURIComponent(slug)}&select=id,nombre_negocio,servicios,direccion,descripcion,rubro,email,metodos_pago,datos_banco,horario_negocio,descanso_minutos,ubicaciones,banner_url,logo_url,activo,plan,fecha_expiracion&limit=1`,
       { headers: SH }
     );
     const rows = await r.json();
     if (!Array.isArray(rows) || !rows.length) { mostrarError('Negocio no encontrado', 'Verifica que el enlace sea correcto.'); return; }
+    if (_cuentaBloqueada(rows[0])) { mostrarError('Agenda no disponible', 'La agenda online de este profesional no está disponible. Por favor contáctalo directamente.'); return; }
 
     negocioData    = rows[0];
     clienteId      = rows[0].id;
