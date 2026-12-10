@@ -4,6 +4,7 @@
  * No depende de intermediarios: firma y envía directamente al SII.
  */
 
+import { sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import { loadP12, parseCaf, buildDteXml, signDte, wrapEnvioDte, sendToSii } from '../lib/dte.js';
 
@@ -108,6 +109,8 @@ function calcularTotales(items, tipoDte) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  if (await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   res.setHeader('Access-Control-Allow-Origin', '*');
   if (req.method === 'OPTIONS') return res.status(200).end();
   if (!SUPABASE_KEY) return res.status(500).json({ error: 'Sin configuración servidor' });

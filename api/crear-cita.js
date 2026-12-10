@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import { actorPanel } from '../lib/actividad.js';
+import { mediosHabilitados, mediosPublicos } from '../lib/pagos.js';
+import { estadoCuenta, MSG_AGENDA_NO_DISPONIBLE, sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 
 const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
@@ -197,6 +199,8 @@ async function isEmailLookupRateLimited(ip) {
 }
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  if (await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   const SUPABASE_URL = 'https://xztqawulvrtjvtfixofy.supabase.co';
   const KEY = process.env.SUPABASE_SERVICE_KEY;
   const _interna = !!process.env.INTERNAL_API_SECRET && req.headers['x-internal-key'] === process.env.INTERNAL_API_SECRET;
@@ -206,6 +210,17 @@ export default async function handler(req, res) {
   // ── GET: consultar datos de una cita (gestionar-cita) ─────────────────────
   if (req.method === 'GET') {
     const { id, t, email, cid, short } = req.query;
+
+    // Medios de pago públicos del negocio (página de reservas). Nunca devuelve keys ni tokens.
+    if (req.query.medios_cid) {
+      const mcid = String(req.query.medios_cid);
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mcid)) return res.status(400).json({ error: 'Parámetro inválido' });
+      const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, mcid);
+      if (!habilitada) return res.status(403).json({ error: MSG_AGENDA_NO_DISPONIBLE, cuenta_inactiva: true });
+      const [cfg] = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${mcid}&select=metodos_pago,datos_banco&limit=1`, { headers: sh }).then(r => r.json()).catch(() => []);
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json(mediosPublicos(cfg?.metodos_pago, cfg?.datos_banco));
+    }
 
     // Lookup por email: paciente busca sus citas próximas en la página de reserva
     if (email && cid) {
@@ -403,6 +418,15 @@ export default async function handler(req, res) {
 
     if (!verifyManageToken(id, token)) {
       return res.status(401).json({ error: 'Link inválido. Usa el enlace original de tu email de confirmación.' });
+    }
+
+    // Cuenta dada de baja o prueba vencida → no se puede cancelar ni reagendar por link
+    if (accion !== 'feedback') {
+      const [cg] = await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${encodeURIComponent(id)}&select=cliente_id&limit=1`, { headers: sh }).then(r => r.json()).catch(() => []);
+      if (cg?.cliente_id) {
+        const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cg.cliente_id);
+        if (!habilitada) return res.status(403).json({ error: MSG_AGENDA_NO_DISPONIBLE, cuenta_inactiva: true });
+      }
     }
 
     // ── FEEDBACK ──────────────────────────────────────────────────────────────
@@ -660,6 +684,20 @@ export default async function handler(req, res) {
     }
   }
 
+  // Cuenta dada de baja o prueba gratuita vencida → no se aceptan reservas públicas ni del bot
+  if (!isAdmin) {
+    const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cliente_id);
+    if (!habilitada) return res.status(403).json({ error: MSG_AGENDA_NO_DISPONIBLE, cuenta_inactiva: true });
+  }
+
+  // Link de pago desde el panel: el medio debe estar configurado por completo ANTES de crear la cita
+  if (esLinkWebpay || esLinkFlow || esLinkMP) {
+    const [cfg] = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(cliente_id)}&select=metodos_pago,datos_banco&limit=1`, { headers: sh }).then(r => r.json()).catch(() => []);
+    const med = mediosHabilitados(cfg?.metodos_pago, cfg?.datos_banco);
+    const faltante = esLinkWebpay && !med.webpay ? 'Webpay' : esLinkFlow && !med.flow ? 'Flow' : esLinkMP && !med.mercadopago ? 'Mercado Pago' : null;
+    if (faltante) return res.status(400).json({ error: `${faltante} no está configurado en tu cuenta. Configúralo en Configuración → Pagos antes de enviar un link de pago.` });
+  }
+
   try {
     let cita;
     if (citaIdYaCreada) {
@@ -751,6 +789,8 @@ export default async function handler(req, res) {
       logo_negocio         = (cli?.logo_url && !cli.logo_url.startsWith('data:')) ? cli.logo_url : null;
       serviciosCatalogo    = Array.isArray(cli?.servicios) ? cli.servicios : [];
     } catch(e) { console.error('crear-cita: clientes_sistema exception:', e.message); }
+    // Medios realmente habilitados (activados + configuración propia completa). Única fuente de verdad.
+    const medios = mediosHabilitados(metodos_pago, datos_banco);
 
     // Fetch email del especialista para Reply-To
     let email_especialista = null;
@@ -808,7 +848,7 @@ export default async function handler(req, res) {
 
     let flow_error = null;
     // Flow solo se genera cuando el admin elige explícitamente "link_flow" — no en booking público
-    const generarFlow = esLinkFlow && flowApiKey && flowSecretKey && montoACobrar > 0;
+    const generarFlow = esLinkFlow && medios.flow && montoACobrar > 0;
     if (generarFlow) {
       const flowApiUrl = flowSandbox ? 'https://sandbox.flow.cl/api' : 'https://www.flow.cl/api';
       try {
@@ -833,7 +873,7 @@ export default async function handler(req, res) {
         if (fd.url && fd.token) {
           flow_url = `${fd.url}?token=${fd.token}`;
           // pending_payment: si es solo Flow configurado (booking público) O el admin eligió explícitamente link Flow
-          const soloFlow = esLinkFlow || (!metodos_pago.transferencia && !metodos_pago.webpay && !metodos_pago.efectivo);
+          const soloFlow = esLinkFlow || (!medios.transferencia && !medios.webpay && !medios.efectivo);
           if (soloFlow) {
             await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${cita.id}`, {
               method: 'PATCH',
@@ -858,7 +898,7 @@ export default async function handler(req, res) {
     let mp_url = null;
     let mp_error = null;
     const generarMP = !esPagoPresencial && !esLinkWebpay && !esLinkFlow &&
-                      metodos_pago?.mp_connected && metodos_pago?.mp_access_token && montoACobrar > 0;
+                      medios.mercadopago && montoACobrar > 0;
     if (generarMP) {
       try {
         let mpToken = metodos_pago.mp_access_token;
@@ -913,14 +953,15 @@ export default async function handler(req, res) {
         console.error('crear-cita: mp exception:', mp_error);
       }
     }
-    const soloMP = !!(mp_url && !metodos_pago?.transferencia && !metodos_pago?.webpay && !metodos_pago?.efectivo);
+    const soloMP = !!(mp_url && !medios.transferencia && !medios.webpay && !medios.efectivo);
 
     // Klap checkout — booking público cuando hay API key configurada y no hay MP
     let klap_url = null;
     let klap_error = null;
-    const klapApiKey = metodos_pago?.klap_api_key || process.env.KLAP_API_KEY;
+    // Solo la key del propio negocio: nunca cobrar citas de clientes con la cuenta Klap de attempo
+    const klapApiKey = medios.klap ? metodos_pago.klap_api_key.trim() : null;
     const generarKlap = !esPagoPresencial && !esLinkWebpay && !esLinkFlow && !esLinkMP &&
-                        klapApiKey && montoACobrar > 0;
+                        medios.klap && montoACobrar > 0;
     if (generarKlap) {
       const klapSandbox = metodos_pago?.klap_sandbox !== false && !process.env.KLAP_PROD;
       const klapBase = klapSandbox ? 'https://api-pasarela-sandbox.mcdesaqa.cl' : 'https://api.pasarela.multicaja.cl';
@@ -969,7 +1010,7 @@ export default async function handler(req, res) {
         console.error('crear-cita: klap exception:', klap_error);
       }
     }
-    const soloKlap = !!(klap_url && !mp_url && !metodos_pago?.transferencia && !metodos_pago?.webpay && !metodos_pago?.efectivo);
+    const soloKlap = !!(klap_url && !mp_url && !medios.transferencia && !medios.webpay && !medios.efectivo);
 
     // Link MP desde admin → marcar pending_payment con metodo_pago='mercadopago'
     if (esLinkMP && !mp_url) {
@@ -1188,8 +1229,9 @@ function htmlEscape(str) {
 }
 
 function buildPagoHtml(metodos_pago, datos_banco, { tieneOnline = false } = {}) {
-  // Si hay pago online (MP o Klap), no mostrar métodos alternativos en el email
-  if (!metodos_pago || tieneOnline || !metodos_pago.transferencia) return '';
+  // Si hay pago online (MP o Klap), no mostrar métodos alternativos en el email.
+  // Transferencia solo si está activada Y los datos bancarios están completos.
+  if (!metodos_pago || tieneOnline || !mediosHabilitados(metodos_pago, datos_banco).transferencia) return '';
   let bancoRows = '';
   if (datos_banco && Object.keys(datos_banco).length) {
     const d = datos_banco;

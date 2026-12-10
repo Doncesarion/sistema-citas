@@ -1,3 +1,5 @@
+import { mediosHabilitados } from '../lib/pagos.js';
+import { sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import { verificarTokenPago, montoPlanConIva, PRECIOS_PLAN } from '../lib/trial.js';
 import { loadP12, parseCaf, buildDteXml, signDte, wrapEnvioDte, sendToSii } from '../lib/dte.js';
@@ -576,6 +578,13 @@ async function handleFlowWebhook(req, res) {
   const commerceOrder = statusData.commerceOrder;
   if (!commerceOrder) return res.status(200).send('ok');
 
+  // Órdenes de citas solo se procesan con las credenciales del propio negocio (cid).
+  // Con credenciales de attempo solo se aceptan planes (AT), créditos (RC) y cotizaciones (CT).
+  if (!cid && !/^(AT|RC|CT)/.test(commerceOrder)) {
+    console.error('flow webhook: orden de cita sin cid, ignorada', commerceOrder);
+    return res.status(200).send('ok');
+  }
+
   // Suscripción attempo (orden empieza con 'AT')
   if (commerceOrder.startsWith('AT')) {
     return handleSubWebhook(commerceOrder, statusData, res);
@@ -712,7 +721,7 @@ async function handleWebpayInit(req, res, session) {
   const [cli] = await rcli.json();
   const mp = cli?.metodos_pago || {};
 
-  if (!mp.webpay_commerce_code || !mp.webpay_api_key_secret) {
+  if (!mediosHabilitados(mp).webpay) {
     return res.status(400).json({ error: 'Este negocio no tiene Webpay configurado. Agrega las credenciales en Configuración → Pagos.' });
   }
 
@@ -812,7 +821,7 @@ async function handleWebpayCreate(req, res) {
   const [cli] = await rcli.json();
   const mp = cli?.metodos_pago || {};
 
-  if (!mp.webpay_commerce_code || !mp.webpay_api_key_secret) {
+  if (!mediosHabilitados(mp).webpay) {
     res.setHeader('Content-Type', 'text/html;charset=utf-8');
     return res.status(400).send('<!DOCTYPE html><html><body><p>Webpay no configurado para este negocio.</p></body></html>');
   }
@@ -1343,7 +1352,7 @@ async function handleWebpayCotCreate(req, res) {
 
   const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cot.cliente_id}&select=metodos_pago&limit=1`, { headers: sh });
   const mp   = (await rCli.json())[0]?.metodos_pago || {};
-  if (!mp.webpay_commerce_code || !mp.webpay_api_key_secret) return errHtml('Webpay no está configurado para este negocio.');
+  if (!mediosHabilitados(mp).webpay) return errHtml('Webpay no está configurado para este negocio.');
 
   const neto  = (cot.items || []).reduce((s, it) => s + (parseFloat(it.precio_unitario)||0)*(parseFloat(it.cantidad)||1)*(1-(parseFloat(it.descuento)||0)/100), 0);
   const total = cot.incluye_iva ? Math.round(neto * 1.19) : Math.round(neto);
@@ -1567,7 +1576,8 @@ async function confirmMPPayment(paymentId, cita_id) {
   // Get seller token to fetch payment details
   const rcli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(cita.cliente_id)}&select=nombre_negocio,metodos_pago&limit=1`, { headers: sh });
   const [cli] = await rcli.json();
-  let sellerToken = cli?.metodos_pago?.mp_access_token || process.env.MP_ACCESS_TOKEN;
+  let sellerToken = cli?.metodos_pago?.mp_access_token;
+  if (!sellerToken) { console.error('confirmMPPayment: negocio sin token MP propio, cita', cita_id); return; }
 
   // Fetch payment details for voucher
   let mp_voucher = { payment_id: String(paymentId) };
@@ -1701,8 +1711,8 @@ async function handleMPCreate(req, res, session) {
 
   const rcli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(cita.cliente_id)}&select=nombre_negocio,metodos_pago&limit=1`, { headers: sh });
   const [cli] = await rcli.json();
-  const mpToken = cli?.metodos_pago?.mp_access_token;
-  if (!mpToken) return res.status(400).json({ error: 'Mercado Pago no está conectado. Ve a Configuración → Pagos.' });
+  if (!mediosHabilitados(cli?.metodos_pago).mercadopago) return res.status(400).json({ error: 'Mercado Pago no está conectado. Ve a Configuración → Pagos.' });
+  const mpToken = cli.metodos_pago.mp_access_token.trim();
 
   let nombre_especialista = null;
   if (cita.especialista_id) { try { const re = await fetch(`${SUPABASE_URL}/rest/v1/especialistas?id=eq.${cita.especialista_id}&select=nombre&limit=1`,{headers:sh}); const [e]=await re.json(); nombre_especialista=e?.nombre||null; } catch(_){} }
@@ -1747,6 +1757,9 @@ async function handleMPCreate(req, res, session) {
 }
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  const _pagoPlan = ['suscripcion', 'renovar_trial', 'renovar'].includes(req.body?.tipo);
+  if (!_pagoPlan && await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   // Flow redirige el browser aquí después del pago (puede ser iframe o navegación directa)
   if (req.query?.ret === '1') {
     const dest = req.query.tipo === 'cita'
@@ -1891,7 +1904,7 @@ export default async function handler(req, res) {
     if (mp.aplica_iva) precioFlow = Math.round(precio * 1.19);
   } catch(e) { console.error('flow: clientes_sistema error:', e.message); }
 
-  if (!clientFlowApiKey || !clientFlowSecretKey) {
+  if (!clientFlowApiKey || !clientFlowSecretKey || !String(clientFlowApiKey).trim() || !String(clientFlowSecretKey).trim()) {
     return res.status(400).json({ error: 'Este negocio no tiene Flow configurado. Agrega las credenciales en Configuración → Pagos.' });
   }
 
@@ -2010,9 +2023,9 @@ async function handleKlapInit(req, res, session) {
   const rCli  = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(cita.cliente_id)}&select=nombre_negocio,email,metodos_pago,booking_slug&limit=1`, { headers: sh }).then(r => r.json()).catch(() => null);
   const cli   = Array.isArray(rCli) ? rCli[0] : null;
   const mp    = cli?.metodos_pago || {};
-  const apiKey   = mp.klap_api_key;
+  if (!mediosHabilitados(mp).klap) return res.status(400).json({ error: 'No hay credenciales Klap configuradas' });
+  const apiKey   = mp.klap_api_key.trim();
   const klapBase = mp.klap_sandbox === false ? KLAP_PROD_URL : KLAP_SAND_URL;
-  if (!apiKey) return res.status(400).json({ error: 'No hay credenciales Klap configuradas' });
   const precio = cita.precio || cita.monto;
   if (!precio || Number(precio) < 50) return res.status(400).json({ error: 'Monto inválido (mínimo $50)' });
   const klapSlug = cli?.booking_slug || null;
@@ -2081,8 +2094,8 @@ async function handleEnviarLinkPago(req, res, session) {
   const [klapResult, mpResult] = await Promise.allSettled([
     // Klap
     (async () => {
-      const apiKey  = mp.klap_api_key;
-      if (!apiKey) throw new Error('no_klap_key');
+      if (!mediosHabilitados(mp).klap) throw new Error('no_klap_key');
+      const apiKey  = mp.klap_api_key.trim();
       const klapBase = mp.klap_sandbox === false ? KLAP_PROD_URL : KLAP_SAND_URL;
       const kr = await fetch(`${klapBase}/payment-gateway/v1/orders`, { method: 'POST', headers: { apikey: apiKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ reference_id: cita_id, amount: { currency: 'CLP', total: Math.round(Number(precio)) }, description: `Pago de cita${cita.servicio ? ' — ' + cita.servicio : ''}`, methods: ['tarjetas'], user: { email: cita.email_paciente || undefined, first_name: (cita.nombre_paciente || '').split(' ')[0] || undefined, last_name: (cita.nombre_paciente || '').split(' ').slice(1).join(' ') || undefined, phone: (cita.tel_paciente || '').replace(/^\+/, '') || undefined }, customs: [{ key: 'tarjetas_expiration_minutes', value: '20' }, { key: 'tarjetas_payment_indicator', value: 'typed' }, { key: 'notify_payment_user', value: 'true' }], urls: { return_url: `${BASE_URL}/pago-exitoso?tipo=cita${envioSlug ? '&slug=' + encodeURIComponent(envioSlug) : ''}`, cancel_url: `${BASE_URL}/gestionar-cita?id=${encodeURIComponent(cita_id)}&token=${generateManageToken(cita_id)}` }, webhooks: { webhook_validation: `${BASE_URL}/api/flow?tipo=klap_validate`, webhook_confirm: `${BASE_URL}/api/flow?tipo=klap_confirm`, webhook_reject: `${BASE_URL}/api/flow?tipo=klap_reject` } }), signal: AbortSignal.timeout(15000) });
       const order = await kr.json();
@@ -2091,8 +2104,8 @@ async function handleEnviarLinkPago(req, res, session) {
     })(),
     // Mercado Pago
     (async () => {
-      const mpToken = mp.mp_access_token;
-      if (!mpToken) throw new Error('no_mp_token');
+      if (!mediosHabilitados(mp).mercadopago) throw new Error('no_mp_token');
+      const mpToken = mp.mp_access_token.trim();
       const preference = { items: [{ id: cita_id, title: `${cita.servicio || 'Consulta'}${fechaFmt ? ' — ' + fechaFmt : ''}`, quantity: 1, currency_id: 'CLP', unit_price: Number(precio) }], payer: { name: (cita.nombre_paciente || '').split(' ')[0] || '', email: cita.email_paciente }, back_urls: { success: `${BASE_URL}/pago-mp.html?cita=${cita_id}&status=success`, failure: `${BASE_URL}/pago-mp.html?cita=${cita_id}&status=failure`, pending: `${BASE_URL}/pago-mp.html?cita=${cita_id}&status=pending` }, auto_return: 'approved', external_reference: cita_id, marketplace: process.env.MP_CLIENT_ID, marketplace_fee: 0, notification_url: `${BASE_URL}/api/flow?tipo=mp_webhook` };
       let prefResp = await fetch('https://api.mercadopago.com/checkout/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${mpToken}` }, body: JSON.stringify(preference) });
       let prefData = await prefResp.json();
@@ -2180,7 +2193,7 @@ async function handleKlapReject(req, res) {
   const cita  = Array.isArray(rCita) ? rCita[0] : null;
   if (!cita) return res.status(200).json({ status: 'ok' });
   const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(cita.cliente_id)}&select=metodos_pago&limit=1`, { headers: sh }).then(r => r.json()).catch(() => null);
-  const apiKey = rCli?.[0]?.metodos_pago?.klap_api_key || process.env.KLAP_API_KEY;
+  const apiKey = rCli?.[0]?.metodos_pago?.klap_api_key;
   if (!validateKlapApikey(headerApikey, order, apiKey)) { console.error('klap_reject: Apikey inválida', cita_id); return res.status(200).json({ status: 'ok' }); }
   await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${encodeURIComponent(cita_id)}`, { method: 'PATCH', headers: { ...sh, Prefer: 'return=minimal' }, body: JSON.stringify({ estado: 'pending', estado_pago: 'rechazado', metodo_pago: 'klap' }) }).catch(e => console.error('klap_reject: patch error', e.message));
   console.log('klap_reject: pago rechazado cita', cita_id);

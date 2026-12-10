@@ -1,3 +1,4 @@
+import { sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 
 const REDIRECT_URI = 'https://app.attempo.cl/api/google-auth';
@@ -44,6 +45,8 @@ function decryptToken(stored) {
 }
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  if (await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   const CLIENT_ID     = process.env.GOOGLE_CLIENT_ID;
   const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET;
   const KEY           = process.env.SUPABASE_SERVICE_KEY;

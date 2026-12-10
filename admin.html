@@ -38,14 +38,17 @@
   // Registro de actividad: envía el nombre de quien usa el panel en cada llamada a /api
   try {
     var _nom = (JSON.parse(localStorage.getItem('attempo_user') || '{}').nombre || '').slice(0, 60);
-    if (!_nom || !window.fetch) return;
+    if (!window.fetch) return;
     var _f = window.fetch.bind(window);
     window.fetch = function(input, init) {
       try {
         var url = typeof input === 'string' ? input : (input && input.url) || '';
         if (/^(\/api\/|https:\/\/app\.attempo\.cl\/api\/)/.test(url)) {
           var h = new Headers((init && init.headers) || (typeof input !== 'string' && input.headers) || {});
-          if (!h.has('x-actor-nombre')) h.set('x-actor-nombre', encodeURIComponent(_nom));
+          if (_nom && !h.has('x-actor-nombre')) h.set('x-actor-nombre', encodeURIComponent(_nom));
+          // Superadmin viendo el panel de un cliente: así el servidor no le corta el acceso a cuentas bloqueadas
+          var _uImp = JSON.parse(localStorage.getItem('attempo_user') || '{}');
+          if (_uImp._impersonando && !h.has('x-sa-token')) { var _saT = localStorage.getItem('sa_token') || localStorage.getItem('attempo_sa_impersona'); if (_saT) h.set('x-sa-token', _saT); }
           init = Object.assign({}, init || {}, { headers: h });
         }
       } catch(_) {}
@@ -8946,10 +8949,13 @@ async function cargarPagos() {
   const cid = await getClienteId();
   if (!cid) return;
   try {
-    const r = await fetch(`${_SURL}/rest/v1/clientes_sistema?id=eq.${cid}&select=metodos_pago,datos_banco&limit=1`, { headers: _SH });
-    const [cli] = await r.json();
+    // Se lee por el servidor: los secretos llegan enmascarados y nunca se exponen con la clave pública
+    const r = await fetch('/api/slots?resource=metodos_pago', { headers: _citasH() });
+    if (!r.ok) throw new Error('No se pudo cargar la configuración de pagos');
+    const cli = await r.json();
     const mp = cli?.metodos_pago || {};
     const db = cli?.datos_banco  || {};
+    window._pagosHabilitados = cli?.habilitados || {};
     const el = id => document.getElementById(id);
     if (el('pago-webpay'))        el('pago-webpay').checked        = !!mp.webpay;
     if (el('pago-transferencia')) el('pago-transferencia').checked = !!mp.transferencia;
@@ -8971,6 +8977,7 @@ async function cargarPagos() {
     if (el('banco-email'))  el('banco-email').value  = db.email     || '';
     if (el('banco-tel'))    el('banco-tel').value    = db.telefono  || '';
     toggleBancoDatos();
+    _avisoPagos(mp, cli?.faltantes_banco || []);
     toggleFlowDatos();
     toggleWebpayDatos();
     // Anticipo
@@ -8980,7 +8987,7 @@ async function cargarPagos() {
     if (el('dep-valor')) el('dep-valor').value = mp.deposito_valor || '';
     toggleDepositoValor();
     // Mercado Pago: mostrar estado de conexión
-    const mpConnected = !!mp.mp_connected && !!mp.mp_access_token;
+    const mpConnected = !!mp.mp_connected;
     const mpStatus   = document.getElementById('mp-connect-status');
     const mpDatos    = document.getElementById('mp-datos');
     const mpNoDatos  = document.getElementById('mp-no-datos');
@@ -8990,6 +8997,25 @@ async function cargarPagos() {
     if (mpDatos)   mpDatos.style.display   = mpConnected ? 'block' : 'none';
     if (mpNoDatos) mpNoDatos.style.display = mpConnected ? 'none'  : 'block';
   } catch(e) { console.error('cargarPagos:', e); }
+}
+
+// Aviso visible: transferencia activada pero datos bancarios incompletos → no se muestra a pacientes
+function _avisoPagos(mp, faltantes) {
+  const bd = document.getElementById('banco-datos');
+  if (!bd) return;
+  let av = document.getElementById('aviso-banco-incompleto');
+  if (!av) {
+    av = document.createElement('div');
+    av.id = 'aviso-banco-incompleto';
+    av.style.cssText = 'margin:0 0 12px;padding:10px 12px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:12px;line-height:1.5';
+    bd.prepend(av);
+  }
+  if (mp.transferencia && faltantes.length) {
+    av.textContent = '⚠ La transferencia NO se está mostrando a tus pacientes porque faltan datos: ' + faltantes.join(', ') + '. Complétalos y guarda.';
+    av.style.display = 'block';
+  } else {
+    av.style.display = 'none';
+  }
 }
 
 function toggleBancoDatos() {
@@ -9034,13 +9060,8 @@ async function guardarPagos(btn) {
   if (!cid) return;
   if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
   const el = id => document.getElementById(id);
-  // Fetch existing metodos_pago to preserve aplica_iva (managed in Facturación)
-  let _mpExist = {};
-  try {
-    const _re = await fetch(`${_SURL}/rest/v1/clientes_sistema?id=eq.${cid}&select=metodos_pago&limit=1`, { headers: _SH });
-    const [_row] = await _re.json();
-    _mpExist = _row?.metodos_pago || {};
-  } catch(_) {}
+  // El servidor conserva lo que no se edita aquí (aplica_iva, tokens de Mercado Pago, etc.)
+  const _mpExist = {};
   const metodos_pago = {
     ..._mpExist,
     webpay:                el('pago-webpay')?.checked        || false,
@@ -9075,12 +9096,15 @@ async function guardarPagos(btn) {
     telefono:  el('banco-tel')?.value.trim()    || ''
   };
   try {
-    const r = await fetch(`${_SURL}/rest/v1/clientes_sistema?id=eq.${cid}`, {
-      method: 'PATCH',
-      headers: { ..._SH, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-      body: JSON.stringify({ metodos_pago, datos_banco })
+    // Guardado validado en el servidor: no deja activar un medio sin su configuración completa
+    const r = await fetch('/api/slots', {
+      method: 'POST',
+      headers: { ..._citasH(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resource: 'metodos_pago', metodos_pago, datos_banco })
     });
-    if (!r.ok) throw new Error('Error al guardar');
+    const _res = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(_res.error || 'Error al guardar');
+    _avisoPagos(metodos_pago, []);
     if (btn) { btn.disabled = false; btn.textContent = '✓ Guardado'; setTimeout(() => { btn.textContent = 'Guardar métodos de pago'; }, 1500); }
     toast('✓ Métodos de pago guardados');
   } catch(e) {

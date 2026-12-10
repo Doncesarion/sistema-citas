@@ -1,3 +1,5 @@
+import { mediosHabilitados, nombresMedios, validarConfigPagos, faltantesBanco } from '../lib/pagos.js';
+import { estadoCuenta, sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import { actorPanel } from '../lib/actividad.js';
 
@@ -106,7 +108,15 @@ function getLiqPeriodRange(periodo) {
   return { inicio, fin };
 }
 
+// ── Configuración de pagos del negocio (solo vía servidor, nunca con la clave pública) ──
+const PAGO_SECRETOS = ['flow_api_key', 'flow_secret_key', 'webpay_api_key_secret', 'klap_api_key'];
+const MASK = '••••••';
+const enmascarar = v => (typeof v === 'string' && v.trim()) ? MASK + v.trim().slice(-4) : '';
+const s200 = (v, n = 200) => String(v ?? '').trim().slice(0, n);
+
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  if (await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   if (req.method !== 'GET' && req.method !== 'DELETE' && req.method !== 'POST' && req.method !== 'PATCH') return res.status(405).end();
 
   // Delegar evaluaciones a su handler
@@ -155,7 +165,54 @@ export default async function handler(req, res) {
       logAudit(KEY, 'superadmin_impersonate_post', s.rol, s.cliente_id, overrideId, { resource: req.body?.resource });
     }
     const body = req.body || {};
-    if (!['bot_config', 'notificaciones_config', 'recordatorios_config', 'chatbot-knowledge', 'chatbot-gaps', 'ubicaciones'].includes(body.resource)) return res.status(400).json({ error: 'Recurso no válido' });
+    if (!['bot_config', 'notificaciones_config', 'recordatorios_config', 'chatbot-knowledge', 'chatbot-gaps', 'ubicaciones', 'metodos_pago'].includes(body.resource)) return res.status(400).json({ error: 'Recurso no válido' });
+
+    // — POST metodos_pago: guarda medios de pago y datos bancarios con validación —
+    // Un medio no se puede activar si su configuración propia no está completa.
+    if (body.resource === 'metodos_pago') {
+      if (!['admin', 'superadmin'].includes(s.rol)) return res.status(403).json({ error: 'Solo el administrador del negocio puede cambiar los medios de pago.' });
+      try {
+        const [actual] = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=metodos_pago&limit=1`, { headers: sh }).then(r => r.json());
+        const prev = actual?.metodos_pago || {};
+        const inMp = body.metodos_pago || {};
+        const nuevo = {
+          ...prev,
+          webpay:         !!inMp.webpay,
+          transferencia:  !!inMp.transferencia,
+          efectivo:       !!inMp.efectivo,
+          flow:           !!inMp.flow,
+          flow_sandbox:   !!inMp.flow_sandbox,
+          webpay_sandbox: !!inMp.webpay_sandbox,
+          klap_sandbox:   !!inMp.klap_sandbox,
+          webpay_commerce_code: s200(inMp.webpay_commerce_code, 40),
+          deposito_tipo:  s200(inMp.deposito_tipo || 'completo', 20),
+          deposito_valor: Number(inMp.deposito_valor || 0) || 0,
+        };
+        // Secretos: si viene el valor enmascarado, se conserva el guardado
+        for (const k of PAGO_SECRETOS) {
+          const v = s200(inMp[k], 300);
+          nuevo[k] = v.startsWith(MASK) ? (prev[k] || '') : v;
+        }
+        const inDb = body.datos_banco || {};
+        const datos_banco = {
+          banco: s200(inDb.banco, 80), tipo: s200(inDb.tipo, 40), cuenta: s200(inDb.cuenta, 30),
+          rut: s200(inDb.rut, 15), nombre: s200(inDb.nombre, 120), email: s200(inDb.email, 120), telefono: s200(inDb.telefono, 30),
+        };
+        const errores = validarConfigPagos(nuevo, datos_banco);
+        if (errores.length) return res.status(400).json({ error: errores.join(' '), errores });
+        const r = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}`, {
+          method: 'PATCH',
+          headers: { ...sh, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({ metodos_pago: nuevo, datos_banco })
+        });
+        if (!r.ok) return res.status(500).json({ error: 'Error al guardar los medios de pago' });
+        logAudit(KEY, 'metodos_pago_update', s.rol, s.cliente_id, cliente_id, { activos: nombresMedios(mediosHabilitados(nuevo, datos_banco)) });
+        return res.status(200).json({ ok: true, habilitados: mediosHabilitados(nuevo, datos_banco) });
+      } catch(e) {
+        console.error('metodos_pago save:', e.message);
+        return res.status(500).json({ error: 'Error interno' });
+      }
+    }
 
     // — POST ubicaciones (save array) —
     if (body.resource === 'ubicaciones') {
@@ -511,7 +568,8 @@ export default async function handler(req, res) {
               }
               const precioNum = precioFinal ? Math.round(Number(String(precioFinal).replace(/\./g,'').replace(',','.'))) : 0;
               const precioFlow = mp.aplica_iva ? Math.round(precioNum * 1.19) : precioNum;
-              if (mp.flow && mp.flow_api_key && mp.flow_secret_key && precioNum > 0) {
+              const medSl = mediosHabilitados(mp, cli?.datos_banco);
+              if (medSl.flow && precioNum > 0) {
                 try {
                   const flowApiUrl = mp.flow_sandbox ? 'https://sandbox.flow.cl/api' : 'https://www.flow.cl/api';
                   const fp = {
@@ -534,11 +592,8 @@ export default async function handler(req, res) {
                 } catch(fe) { console.error('slots flow exception:', fe.message); }
               }
 
-              const activos = [];
-              if (mp.flow)          activos.push('Flow');
-              if (mp.webpay)        activos.push('Webpay / Transbank');
-              if (mp.transferencia) activos.push('Transferencia bancaria');
-              if (mp.efectivo)      activos.push('Efectivo en el local');
+              // Solo medios activados y con configuración completa
+              const activos = nombresMedios(medSl);
               const pagoHtml = activos.length ? `<tr><td style="padding:10px 0 4px;border-top:1px solid #ede9fe;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Métodos de pago</span><br><span style="color:#2d2d2d;font-size:13px;">${activos.join(' · ')}</span></td></tr>` : '';
               const flowBtn = flow_url ? `<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;"><tr><td style="text-align:center;"><p style="margin:0 0 10px;color:#6b7280;font-size:13px;">Paga online para confirmar tu reserva</p><a href="${he(flow_url)}" target="_blank" style="display:inline-block;padding:13px 32px;background:#6C5CE4;color:#fff;text-decoration:none;border-radius:10px;font-size:15px;font-weight:700;">Pagar ahora con Flow →</a><p style="margin:10px 0 0;color:#9ca3af;font-size:11px;">Este link es de uso único y expira en 24 horas</p></td></tr></table>` : '';
               const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0;padding:0;background:#f5f3ff;font-family:Inter,Arial,sans-serif;"><table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f3ff;padding:40px 20px;"><tr><td align="center"><table width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 4px 24px rgba(108,92,228,0.10);"><tr><td style="background:#6C5CE4;padding:28px 24px;text-align:center;"><img src="https://app.attempo.cl/logo_attempo.png" alt="attempo" height="36" style="display:block;margin:0 auto 8px;"><p style="margin:0;color:rgba(255,255,255,0.85);font-size:13px;">Todo a tu tiempo</p></td></tr><tr><td style="padding:28px 24px;text-align:center;"><h2 style="margin:0 0 6px;color:#2d2d2d;font-size:20px;">¡Cita confirmada! ✓</h2><p style="margin:0 0 24px;color:#6b7280;font-size:14px;">Hola <strong>${he(cita.nombre_paciente)}</strong>, tu hora está reservada.</p><table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f3ff;border-radius:12px;padding:20px;">${cita.especialistas?.nombre?`<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Profesional</span><br><span style="color:#2d2d2d;font-size:15px;">${he(cita.especialistas.nombre)}</span></td></tr>`:''}<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Fecha</span><br><span style="color:#2d2d2d;font-size:15px;">${he(fechaFmt)}</span></td></tr><tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Hora</span><br><span style="color:#2d2d2d;font-size:15px;">${he((cita.hora||'').slice(0,5))}</span></td></tr>${cita.servicio?`<tr><td style="padding:6px 0;text-align:center;"><span style="color:#6C5CE4;font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;">Motivo</span><br><span style="color:#2d2d2d;font-size:15px;">${he(cita.servicio)}</span></td></tr>`:''}${pagoHtml}</table>${flowBtn}</td></tr><tr><td style="background:#f9f8ff;padding:16px 24px;text-align:center;border-top:1px solid #ede9fe;"><p style="margin:0;color:#9ca3af;font-size:12px;">Agendado con <a href="https://attempo.cl" style="color:#6C5CE4;text-decoration:none;">attempo</a> — Todo a tu tiempo</p></td></tr></table></td></tr></table></body></html>`;
@@ -747,6 +802,25 @@ export default async function handler(req, res) {
     if (s.rol === 'superadmin' && overrideId && /^[0-9a-f-]{36}$/i.test(overrideId)) {
       cliente_id = overrideId;
       logAudit(KEY, 'superadmin_impersonate_get', s.rol, s.cliente_id, overrideId, { resource: req.query.resource });
+    }
+
+    // — GET metodos_pago: configuración para el panel (secretos enmascarados) —
+    if (req.query.resource === 'metodos_pago') {
+      try {
+        const [c] = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=metodos_pago,datos_banco&limit=1`, { headers: sh }).then(r => r.json());
+        const mp = { ...(c?.metodos_pago || {}) };
+        for (const k of PAGO_SECRETOS) mp[k] = enmascarar(mp[k]);
+        delete mp.mp_access_token; delete mp.mp_refresh_token;
+        mp.mp_connected = mediosHabilitados(c?.metodos_pago, c?.datos_banco).mercadopago;
+        return res.status(200).json({
+          metodos_pago: mp,
+          datos_banco: c?.datos_banco || {},
+          habilitados: mediosHabilitados(c?.metodos_pago, c?.datos_banco),
+          faltantes_banco: faltantesBanco(c?.datos_banco),
+        });
+      } catch(e) {
+        return res.status(500).json({ error: 'Error interno' });
+      }
     }
 
     // — GET ubicaciones —
@@ -962,11 +1036,15 @@ export default async function handler(req, res) {
 
   try {
     const [esp] = await fetch(
-      `${SUPABASE_URL}/rest/v1/especialistas?id=eq.${especialista_id}&select=horario`,
+      `${SUPABASE_URL}/rest/v1/especialistas?id=eq.${especialista_id}&select=horario,cliente_id`,
       { headers: sh }
     ).then(r => r.json());
 
     if (!esp) return res.json({ disponible: false });
+    if (esp.cliente_id) {
+      const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, esp.cliente_id);
+      if (!habilitada) return res.json({ disponible: false, cuenta_inactiva: true });
+    }
 
     const diasKey = ['dom','lun','mar','mie','jue','vie','sab'];
     const dia = esp.horario?.[diasKey[new Date(fecha + 'T12:00:00').getDay()]];

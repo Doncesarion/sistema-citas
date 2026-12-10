@@ -1,3 +1,5 @@
+import { mediosHabilitados, nombresMedios } from '../lib/pagos.js';
+import { estadoCuenta, MSG_AGENDA_NO_DISPONIBLE, sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import cursosHandler from '../lib/cursos.js';
 
@@ -78,6 +80,8 @@ function incUso(supaUrl, supaKey, cliente_id, campo) {
 }
 
 export default async function handler(req, res) {
+  // Sesión de una cuenta dada de baja o con prueba vencida → sin acceso (superadmin exento)
+  if (await sesionDeCuentaBloqueada(req)) return res.status(403).json({ error: MSG_CUENTA_BLOQUEADA, cuenta_inactiva: true });
   // Módulo Cursos (add-on): /api/cursos se reescribe aquí para no sumar funciones en Vercel.
   if (req.query?.modulo === 'cursos') return cursosHandler(req, res);
 
@@ -316,6 +320,12 @@ HOY ES: ${hoy}`;
   const SUPABASE_URL  = 'https://xztqawulvrtjvtfixofy.supabase.co';
   const sh = { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` };
 
+  // ── Cuenta dada de baja o prueba vencida → sin chat de reservas ───────────
+  {
+    const { habilitada } = await estadoCuenta(SUPABASE_URL, sh, cliente_id);
+    if (!habilitada) return res.json({ reply: MSG_AGENDA_NO_DISPONIBLE, cuenta_inactiva: true });
+  }
+
   // ── Verificar límite de mensajes para planes chatbot ──────────────────────
   const LIMITES_CHATBOT = { inicio: 100, pro: 200, chatbot_2k: 2000, chatbot_5k: 5000, chatbot_8k: 8000 };
   try {
@@ -475,11 +485,9 @@ HOY ES: ${hoy}`;
       }).join('\n')
     : 'No hay servicios configurados (usa el motivo que indique el paciente).';
 
-  const pagosMethods = [];
-  if (metodosPago.flow)          pagosMethods.push('Flow (link de pago online)');
-  if (metodosPago.webpay)        pagosMethods.push('Webpay/Transbank');
-  if (metodosPago.transferencia) pagosMethods.push('Transferencia bancaria');
-  if (metodosPago.efectivo)      pagosMethods.push('Efectivo en el local');
+  // Solo medios activados y con configuración completa (lib/pagos.js)
+  const medAi = mediosHabilitados(metodosPago, datosBanco);
+  const pagosMethods = nombresMedios(medAi);
   const pagosTexto = pagosMethods.length ? pagosMethods.join(', ') : 'Sin métodos configurados';
 
   const DIAS_LABEL = { lun:'Lunes', mar:'Martes', mie:'Miércoles', jue:'Jueves', vie:'Viernes', sab:'Sábado', dom:'Domingo' };
@@ -815,7 +823,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, seguros, ac
       const BASE_URL_CF = (process.env.BASE_URL || 'https://app.attempo.cl').trim().replace(/\/$/, '');
 
       // Si el negocio tiene Flow configurado y el servicio tiene precio → generar link de pago
-      const useFlow = !!(metodosPago.flow && metodosPago.flow_api_key && metodosPago.flow_secret_key && precio > 0);
+      const useFlow = !!(medAi.flow && precio > 0);
       if (useFlow) {
         try {
           const flowApiUrl  = metodosPago.flow_sandbox ? 'https://sandbox.flow.cl/api' : 'https://www.flow.cl/api';
@@ -850,7 +858,7 @@ PREGUNTAS SIN RESPUESTA EN TU INFORMACIÓN (Fonasa, estacionamiento, seguros, ac
       }
 
       // Mercado Pago — si está conectado y el servicio tiene precio → redirigir al pago antes de confirmar
-      const useMP = !!(metodosPago.mp_connected && metodosPago.mp_access_token && precio > 0);
+      const useMP = !!(medAi.mercadopago && precio > 0);
       if (useMP) {
         try {
           let mpToken = metodosPago.mp_access_token;
