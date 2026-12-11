@@ -89,9 +89,18 @@ const OAUTH_REDIRECT = 'https://app.attempo.cl/api/oauth-login';
 // Llega al equipo para contactar a la persona y darle la asesoría de configuración.
 const DEMO_ALERT_TO = (process.env.DEMO_ALERT_EMAIL || 'cesarsalinasmunoz@gmail.com')
   .split(',').map(s => s.trim()).filter(Boolean);
+/** Normaliza teléfono a formato internacional. Chile: 9XXXXXXXX → +569XXXXXXXX. null si no es válido. */
+export function normalizarTelefono(raw) {
+  const d = String(raw || '').replace(/\D/g, '');
+  if (d.length === 9 && d.startsWith('9')) return `+56${d}`;          // celular Chile sin código
+  if (d.length === 11 && d.startsWith('569')) return `+${d}`;         // 569XXXXXXXX
+  if (d.length === 8) return `+569${d}`;                               // 8 dígitos sin el 9 inicial
+  if (d.length >= 8 && d.length <= 15) return `+${d}`;                 // otro país
+  return null;
+}
 const _esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export async function notificarNuevaDemo({ nombre, negocio, email, rubro, metodo, slug, fechaExpiracion }) {
+export async function notificarNuevaDemo({ nombre, negocio, email, telefono, rubro, metodo, slug, fechaExpiracion }) {
   if (!process.env.RESEND_API_KEY) return;
   const primerNombre = String(nombre || '').trim().split(' ')[0] || '';
   const fechaHora = new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'full', timeStyle: 'short' });
@@ -101,6 +110,7 @@ export async function notificarNuevaDemo({ nombre, negocio, email, rubro, metodo
   const asunto = `Asesoría para configurar tu agenda en attempo`;
   const cuerpo = `Hola ${primerNombre}, soy César de attempo. Vi que activaste tu prueba gratis y me gustaría ayudarte a dejar tu agenda lista (horarios, servicios, recordatorios por WhatsApp y tu link de reservas). ¿Te acomoda una videollamada corta de 15 minutos? Dime qué día y hora te sirve.`;
   const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+  const waUrl = telefono ? `https://wa.me/${telefono.replace(/\D/g, '')}?text=${encodeURIComponent(cuerpo)}` : null;
   const fila = (k, v) => `<tr><td style="padding:9px 0;color:#9ca3af;font-size:13px;width:130px;vertical-align:top">${k}</td><td style="padding:9px 0;color:#1e1b3a;font-size:14px">${v}</td></tr>`;
 
   const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"></head>
@@ -115,6 +125,9 @@ export async function notificarNuevaDemo({ nombre, negocio, email, rubro, metodo
     <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
       ${fila('Nombre', `<strong>${_esc(nombre)}</strong>`)}
       ${fila('Email', `<a href="mailto:${_esc(email)}" style="color:#6C5CE4">${_esc(email)}</a>`)}
+      ${fila('Teléfono', telefono
+        ? `<a href="tel:${_esc(telefono)}" style="color:#6C5CE4">${_esc(telefono)}</a>`
+        : '<span style="color:#9ca3af">No informado (registro con cuenta Google/Microsoft)</span>')}
       ${fila('Rubro', _esc(rubro || 'No indicado'))}
       ${fila('Registro', `${_esc(metodo)} · ${_esc(fechaHora)}`)}
       ${fila('Prueba hasta', _esc(expira))}
@@ -125,6 +138,7 @@ export async function notificarNuevaDemo({ nombre, negocio, email, rubro, metodo
     <p style="margin:0 0 10px;color:#4b5563;font-size:13px;line-height:1.6"><strong>Checklist de asesoría:</strong> horarios de atención · servicios y duración · conectar WhatsApp · recordatorios · compartir link de reservas · medios de pago.</p>
   </td></tr>
   <tr><td style="padding:12px 28px 26px">
+    ${waUrl ? `<a href="${waUrl}" style="display:inline-block;background:#25D366;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-size:14px;font-weight:600;margin:0 8px 8px 0">WhatsApp →</a>` : ''}
     <a href="${mailto}" style="display:inline-block;background:#6C5CE4;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-size:14px;font-weight:600;margin:0 8px 8px 0">Escribirle para la asesoría →</a>
     <a href="${BASE_URL}/superadmin.html" style="display:inline-block;border:1px solid #ddd6fe;color:#6C5CE4;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:500">Ver en superadmin</a>
   </td></tr>
@@ -470,8 +484,12 @@ export default async function handler(req, res) {
       return res.status(429).json({ error: 'Demasiados registros. Intenta en una hora.' });
     }
     const { nombre, negocio, email, password, rubro } = req.body;
-    if (!nombre?.trim() || !negocio?.trim() || !email?.trim() || !password) {
+    if (!nombre?.trim() || !negocio?.trim() || !email?.trim() || !password || !req.body.telefono?.trim()) {
       return res.status(400).json({ error: 'Completa todos los campos requeridos' });
+    }
+    const telefono = normalizarTelefono(req.body.telefono);
+    if (!telefono) {
+      return res.status(400).json({ error: 'Ingresa un teléfono válido (ej: +56 9 1234 5678)' });
     }
     if (password.length < 8) {
       return res.status(400).json({ error: 'La contraseña debe tener al menos 8 caracteres' });
@@ -512,6 +530,7 @@ export default async function handler(req, res) {
         nombre_negocio:  negocio.trim(),
         email:           emailNorm,
         contacto_nombre: nombre.trim(),
+        contacto_tel:    telefono,
         plan:            'demo',
         fecha_inicio:    today,
         fecha_expiracion: expStr,
@@ -554,7 +573,7 @@ export default async function handler(req, res) {
 
     const primerNombre = nombre.trim().split(' ')[0];
     await notificarNuevaDemo({
-      nombre: nombre.trim(), negocio: negocio.trim(), email: emailNorm, rubro,
+      nombre: nombre.trim(), negocio: negocio.trim(), email: emailNorm, telefono, rubro,
       metodo: 'Formulario de registro', slug, fechaExpiracion: expStr,
     });
     if (process.env.RESEND_API_KEY) {

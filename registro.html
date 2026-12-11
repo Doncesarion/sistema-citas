@@ -266,6 +266,11 @@
         </div>
 
         <div class="field">
+          <label for="telefono">Teléfono / WhatsApp</label>
+          <input id="telefono" type="tel" placeholder="+56 9 1234 5678" required autocomplete="tel" inputmode="tel" />
+        </div>
+
+        <div class="field">
           <label for="password">Contraseña</label>
           <div class="pass-wrap">
             <input id="password" type="password" placeholder="Mínimo 8 caracteres" required autocomplete="new-password" />
@@ -376,11 +381,18 @@
       const email    = document.getElementById('email').value.trim();
       const password = document.getElementById('password').value;
       const rubro    = document.getElementById('rubro').value;
+      const telefono = document.getElementById('telefono').value.trim();
+      const telDigits = telefono.replace(/\D/g, '');
 
       errMsg.style.display = 'none';
 
-      if (!nombre || !negocio || !email || !password) {
+      if (!nombre || !negocio || !email || !telefono || !password) {
         errMsg.textContent = 'Completa todos los campos requeridos.';
+        errMsg.style.display = 'block';
+        return;
+      }
+      if (telDigits.length < 8 || telDigits.length > 15) {
+        errMsg.textContent = 'Ingresa un teléfono válido (ej: +56 9 1234 5678).';
         errMsg.style.display = 'block';
         return;
       }
@@ -397,7 +409,7 @@
         const r = await fetch('/api/login?action=registro', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ nombre, negocio, email, password, rubro: rubro || null, action: 'registro' })
+          body: JSON.stringify({ nombre, negocio, email, telefono, password, rubro: rubro || null, action: 'registro' })
         });
         const data = await r.json();
 
