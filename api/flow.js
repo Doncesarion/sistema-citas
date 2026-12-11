@@ -1566,6 +1566,8 @@ async function confirmMPSubPayment(paymentId, extRef) {
 }
 
 async function confirmMPPayment(paymentId, cita_id) {
+  // Las preferencias de citas usan external_reference 'CITA-<uuid>'.
+  cita_id = String(cita_id || '').replace(/^CITA-/, '');
   const KEY = process.env.SUPABASE_SERVICE_KEY;
   const sh = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
 
@@ -1581,8 +1583,9 @@ async function confirmMPPayment(paymentId, cita_id) {
 
   // Fetch payment details for voucher
   let mp_voucher = { payment_id: String(paymentId) };
+  let pdRef = null;
   try {
-    let pr = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
+    let pr = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(paymentId)}`, {
       headers: { Authorization: `Bearer ${sellerToken}`, Accept: 'application/json' }
     });
     if (pr.status === 401 && cli?.metodos_pago?.mp_refresh_token) {
@@ -1596,6 +1599,7 @@ async function confirmMPPayment(paymentId, cita_id) {
       }
     }
     const pd = await pr.json();
+    pdRef = pd.external_reference || null;
     if (pd.status === 'approved') {
       mp_voucher = {
         payment_id:   String(pd.id),
@@ -1610,7 +1614,12 @@ async function confirmMPPayment(paymentId, cita_id) {
     }
   } catch(e) { console.error('mp_confirm fetch payment:', e.message); }
 
-  await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${encodeURIComponent(cita_id)}`, {
+  // Solo se marca pagada si Mercado Pago confirma un pago APROBADO de ESTA cita.
+  if (mp_voucher.status !== 'approved') { console.warn('mp_confirm: pago no aprobado o no verificable', paymentId, cita_id); return; }
+  const ref = String(pdRef || '').replace(/^CITA-/, '');
+  if (ref !== cita_id) { console.warn('mp_confirm: external_reference no coincide', paymentId, cita_id); return; }
+
+  await fetch(`${SUPABASE_URL}/rest/v1/citas?id=eq.${encodeURIComponent(cita_id)}&estado_pago=neq.pagado`, {
     method: 'PATCH', headers: { ...sh, Prefer: 'return=minimal' },
     body: JSON.stringify({ estado: 'confirmed', estado_pago: 'pagado', metodo_pago: 'mercadopago', mp_payment_id: String(paymentId), mp_voucher })
   });
