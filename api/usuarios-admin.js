@@ -67,6 +67,8 @@ async function hashPassword(password, isFirst = false) {
 async function verifyHash(password, stored) {
   if (!stored) return false;
   const inner = stored.startsWith('first$') ? stored.slice(6) : stored;
+  // Cuentas Google/Microsoft no tienen contraseña: 'oauth:<proveedor>' nunca es válido.
+  if (inner.startsWith('oauth:')) return false;
   if (!inner.startsWith('scrypt$')) return inner === password;
   const parts = inner.split('$');
   if (parts.length !== 3) return false;
