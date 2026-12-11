@@ -515,6 +515,18 @@
   </div>
 </div>
 
+<!-- MODAL CORREO DE BIENVENIDA -->
+<div class="modal-overlay" id="modal-bienvenida">
+  <div class="modal" style="max-width:520px">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
+      <div class="modal-title" id="modal-bienvenida-title" style="margin-bottom:0">Correo de bienvenida</div>
+      <button class="btn btn-outline btn-sm" onclick="cerrarModal('modal-bienvenida')" style="display:flex;align-items:center;gap:4px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg> Cerrar</button>
+    </div>
+    <div id="bienvenida-content"><div class="empty-state" style="padding:24px">Cargando...</div></div>
+    <button class="btn btn-primary" id="bienvenida-reenviar-btn" style="width:100%;margin-top:16px" onclick="reenviarBienvenida()">Reenviar correo de bienvenida</button>
+  </div>
+</div>
+
 <!-- MODAL FLOW SUSCRIPCIÓN -->
 <div class="modal-overlay" id="modal-flow-sub">
   <div class="modal" style="max-width:440px">
@@ -970,6 +982,7 @@ function renderTabla(lista) {
                   <button onclick="closeSaMenus();abrirModalFlowSub('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\'") || ''}')" style="color:var(--accent)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> Suscripción Flow</button>
                   <button onclick="closeSaMenus();abrirModalWpPrueba('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\'") || ''}')" style="color:#f59e0b;font-size:12px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Prueba Webpay</button>
                   <button onclick="closeSaMenus();abrirModalDteSub('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\'") || ''}','${c.tipo_plan||''}','${c.plan||''}')" style="color:#059669;font-size:12px"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Emitir factura</button>
+                  <button onclick="closeSaMenus();verBienvenida('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\'") || ''}')"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 5L2 7"/></svg> Correo bienvenida</button>
                   <button onclick="closeSaMenus();verHistorialPagos('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\\'")||''}')">${svg('clock')} Historial pagos</button>
                   <button onclick="closeSaMenus();abrirWaEstadosSA('${c.id}','${c.nombre_negocio?.replace(/'/g,"\\'") || ''}')" style="color:#25D366;font-size:12px"><svg width="12" height="12" viewBox="0 0 24 24" fill="#25D366"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/><path d="M12 0C5.373 0 0 5.373 0 12c0 2.015.502 3.912 1.383 5.573L0 24l6.615-1.337A11.945 11.945 0 0012 24c6.627 0 12-5.373 12-12S18.627 0 12 0zm0 21.818c-1.818 0-3.527-.483-5.004-1.329l-.358-.213-3.726.754.785-3.613-.234-.372A9.782 9.782 0 012.182 12C2.182 6.591 6.591 2.182 12 2.182S21.818 6.591 21.818 12 17.409 21.818 12 21.818z"/></svg> Confirmaciones WA</button>
                   <div class="drop-sep"></div>
@@ -1258,6 +1271,73 @@ function abrirModalPago(clienteId) {
   document.getElementById('mp-tipo-plan').value = cli?.tipo_plan || 'inicio';
   actualizarMontoPago();
   abrirModal('modal-pago');
+}
+
+/* ── Correo de bienvenida: estado (abierto o no) y reenvío ── */
+let _bienvenidaCid = null;
+const _escB = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const _BV_COLOR = { opened: '#16a34a', clicked: '#16a34a', delivered: '#2563eb', sent: '#6b7280', queued: '#6b7280',
+  delivery_delayed: '#d97706', bounced: '#dc2626', complained: '#dc2626', failed: '#dc2626', canceled: '#6b7280' };
+
+async function verBienvenida(clienteId, nombre) {
+  _bienvenidaCid = clienteId;
+  document.getElementById('modal-bienvenida-title').textContent = 'Correo de bienvenida — ' + nombre;
+  document.getElementById('modal-bienvenida').classList.add('open');
+  await cargarEstadoBienvenida();
+}
+
+async function cargarEstadoBienvenida() {
+  const box = document.getElementById('bienvenida-content');
+  box.innerHTML = '<div class="empty-state" style="padding:24px">Consultando estado…</div>';
+  try {
+    const r = await fetch(`/api/usuarios-admin?action=bienvenida-estado&cliente_id=${encodeURIComponent(_bienvenidaCid)}`, { headers: { 'x-sa-token': saToken } });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Error');
+    let html = `<div style="font-size:13px;color:var(--gray-500);margin-bottom:12px">Destinatario: <strong style="color:var(--black)">${_escB(d.email)}</strong></div>`;
+    if (!d.columna) {
+      html += `<div style="font-size:12.5px;padding:10px 12px;border-radius:8px;background:#fffbeb;color:#92400e;border:1px solid #fde68a">Falta crear la columna <code>bienvenida_email</code> en Supabase para guardar el historial de envíos. Puedes reenviar igual, pero no quedará registro.</div>`;
+    } else if (!d.envios.length) {
+      html += `<div class="empty-state" style="padding:20px">Sin envíos registrados.<br><span style="font-size:12px">Las cuentas creadas antes de esta función no tienen registro. Reenvía para empezar a medir.</span></div>`;
+    } else {
+      if (d.envios.some(e => e.error === 'permiso')) {
+        html += `<div style="font-size:12.5px;padding:10px 12px;border-radius:8px;background:#fffbeb;color:#92400e;border:1px solid #fde68a;margin-bottom:10px">La API key de Resend solo tiene permiso de envío. Para ver si se abrió, crea una key con <strong>Full access</strong> en Resend y reemplaza <code>RESEND_API_KEY</code> en Vercel.</div>`;
+      }
+      html += d.envios.map(e => {
+        const fecha = new Date(e.at).toLocaleString('es-CL', { dateStyle: 'medium', timeStyle: 'short' });
+        const color = _BV_COLOR[e.last_event] || '#6b7280';
+        const estado = e.ok ? _escB(e.estado) : (e.error === 'permiso' ? 'Sin permiso para consultar' : 'No disponible');
+        const origen = e.origen === 'superadmin' ? 'Reenviado desde superadmin' : 'Al registrarse';
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--gray-100)">
+          <div><div style="font-size:13px;font-weight:600;color:var(--black)">${fecha}</div><div style="font-size:11.5px;color:var(--gray-400)">${origen}</div></div>
+          <span style="font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;color:${color};background:${color}1a;white-space:nowrap">● ${estado}</span>
+        </div>`;
+      }).join('');
+      html += `<div style="font-size:11px;color:var(--gray-400);margin-top:10px;line-height:1.5">"Abierto" depende de que el lector cargue imágenes: Apple Mail puede marcarlo abierto automáticamente y algunos lectores no lo informan. Úsalo como referencia.</div>`;
+    }
+    box.innerHTML = html;
+  } catch (e) {
+    box.innerHTML = `<div class="empty-state" style="padding:24px;color:var(--danger)">Error: ${_escB(e.message)}</div>`;
+  }
+}
+
+async function reenviarBienvenida() {
+  const btn = document.getElementById('bienvenida-reenviar-btn');
+  if (!_bienvenidaCid || !confirm('¿Reenviar el correo de bienvenida a este cliente?')) return;
+  btn.disabled = true; btn.textContent = 'Enviando…';
+  try {
+    const r = await fetch('/api/usuarios-admin?action=reenviar-bienvenida', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-sa-token': saToken },
+      body: JSON.stringify({ cliente_id: _bienvenidaCid }),
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'Error al enviar');
+    showToast('✓ Bienvenida reenviada a ' + d.email);
+    await cargarEstadoBienvenida();
+  } catch (e) {
+    showToast('✗ ' + e.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Reenviar correo de bienvenida';
+  }
 }
 
 async function verHistorialPagos(clienteId, nombre) {

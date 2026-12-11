@@ -1,6 +1,7 @@
 import { sesionDeCuentaBloqueada, MSG_CUENTA_BLOQUEADA } from '../lib/cuenta.js';
 import crypto from 'crypto';
 import { actorPanel } from '../lib/actividad.js';
+import { enviarBienvenida, estadoCorreo } from '../lib/bienvenida.js';
 import { promisify } from 'util';
 import PDFDocument from 'pdfkit';
 const scryptAsync = promisify(crypto.scrypt);
@@ -545,6 +546,37 @@ export default async function handler(req, res) {
   // ── Todas las demás rutas requieren token válido (excepto cotizaciones que tienen su propia auth) ──
   if (!req.query.action?.startsWith('cot-') && !verifyToken(req.headers['x-sa-token'])) {
     return res.status(401).json({ error: 'No autorizado' });
+  }
+
+  // ── Correo de bienvenida: reenviar y consultar si fue abierto ──
+  if (req.query.action === 'reenviar-bienvenida' || req.query.action === 'bienvenida-estado') {
+    const SK = process.env.SUPABASE_SERVICE_KEY;
+    const SURL = 'https://xztqawulvrtjvtfixofy.supabase.co';
+    const shB = { apikey: SK, Authorization: `Bearer ${SK}` };
+    const cid = req.method === 'GET' ? req.query.cliente_id : req.body?.cliente_id;
+    if (!cid || !/^[0-9a-f-]{36}$/i.test(String(cid))) return res.status(400).json({ error: 'cliente_id inválido' });
+
+    let cli = null, columna = true;
+    let rC = await fetch(`${SURL}/rest/v1/clientes_sistema?id=eq.${cid}&select=email,contacto_nombre,nombre_negocio,bienvenida_email&limit=1`, { headers: shB });
+    if (!rC.ok) { // columna bienvenida_email aún no creada
+      columna = false;
+      rC = await fetch(`${SURL}/rest/v1/clientes_sistema?id=eq.${cid}&select=email,contacto_nombre,nombre_negocio&limit=1`, { headers: shB });
+    }
+    [cli] = rC.ok ? await rC.json() : [];
+    if (!cli) return res.status(404).json({ error: 'Cliente no encontrado' });
+
+    if (req.method === 'POST' && req.query.action === 'reenviar-bienvenida') {
+      const r = await enviarBienvenida({ email: cli.email, nombre: cli.contacto_nombre || cli.nombre_negocio, cliente_id: cid, origen: 'superadmin' });
+      if (!r.ok) return res.status(502).json({ error: 'No se pudo enviar: ' + r.error });
+      return res.status(200).json({ ok: true, id: r.id, email: cli.email, registrado: columna });
+    }
+
+    if (req.method === 'GET') {
+      const envios = (cli.bienvenida_email?.envios || []).slice(-5).reverse();
+      const estados = await Promise.all(envios.map(async (e) => ({ ...e, ...(await estadoCorreo(e.id)) })));
+      return res.status(200).json({ email: cli.email, columna, envios: estados });
+    }
+    return res.status(405).json({ error: 'Método no permitido' });
   }
 
   // POST ?action=merge-leads — SA: fusionar dos sesiones en un grupo
