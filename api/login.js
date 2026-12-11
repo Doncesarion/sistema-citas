@@ -64,6 +64,9 @@ async function verifyPassword(password, stored) {
     }
   }
 
+  // Cuentas creadas con Google/Microsoft: no tienen contraseña, solo se entra con OAuth.
+  if (stored.startsWith('oauth:')) return { ok: false, upgrade: false, first: false };
+
   if (!stored.startsWith('scrypt$')) {
     // Password legacy en texto plano — comparar con timing-safe
     let match = false;
@@ -574,9 +577,8 @@ export default async function handler(req, res) {
       if (existingUser.cliente_id) {
         return res.status(409).json({ error: 'Este email ya está registrado' });
       }
-      // Si el usuario existe pero sin cliente (registro incompleto), limpiar el orfanado
-      await fetch(`${SUPA_URL}/rest/v1/usuarios?id=eq.${existingUser.id}`,
-        { method: 'DELETE', headers: sh }).catch(() => {});
+      // Un usuario sin negocio puede ser el superadmin: nunca borrarlo desde el registro público.
+      return res.status(409).json({ error: 'Este email ya está registrado' });
     }
 
     const slugBase = negocio.trim().toLowerCase()
