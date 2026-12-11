@@ -85,6 +85,71 @@ const BASE_URL = (process.env.BASE_URL || 'https://app.attempo.cl').trim().repla
 const TOKEN_RE  = /^[a-f0-9]{64}$/;
 const OAUTH_REDIRECT = 'https://app.attempo.cl/api/oauth-login';
 
+// ── Aviso interno: nueva demo activada ─────────────────────────────────────
+// Llega al equipo para contactar a la persona y darle la asesoría de configuración.
+const DEMO_ALERT_TO = (process.env.DEMO_ALERT_EMAIL || 'cesarsalinasmunoz@gmail.com')
+  .split(',').map(s => s.trim()).filter(Boolean);
+const _esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function notificarNuevaDemo({ nombre, negocio, email, rubro, metodo, slug, fechaExpiracion }) {
+  if (!process.env.RESEND_API_KEY) return;
+  const primerNombre = String(nombre || '').trim().split(' ')[0] || '';
+  const fechaHora = new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'full', timeStyle: 'short' });
+  const expira = fechaExpiracion
+    ? new Date(fechaExpiracion + 'T12:00:00').toLocaleDateString('es-CL', { day: 'numeric', month: 'long', year: 'numeric' })
+    : '—';
+  const asunto = `Asesoría para configurar tu agenda en attempo`;
+  const cuerpo = `Hola ${primerNombre}, soy César de attempo. Vi que activaste tu prueba gratis y me gustaría ayudarte a dejar tu agenda lista (horarios, servicios, recordatorios por WhatsApp y tu link de reservas). ¿Te acomoda una videollamada corta de 15 minutos? Dime qué día y hora te sirve.`;
+  const mailto = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`;
+  const fila = (k, v) => `<tr><td style="padding:9px 0;color:#9ca3af;font-size:13px;width:130px;vertical-align:top">${k}</td><td style="padding:9px 0;color:#1e1b3a;font-size:14px">${v}</td></tr>`;
+
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"></head>
+<body style="margin:0;padding:0;background:#f5f3ff;font-family:Inter,Arial,sans-serif">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#f5f3ff;padding:32px 16px"><tr><td align="center">
+<table width="540" cellpadding="0" cellspacing="0" style="max-width:540px;background:#fff;border-radius:14px;overflow:hidden;border:1px solid #ede9fe">
+  <tr><td style="background:#6C5CE4;padding:18px 28px">
+    <p style="margin:0;color:#fff;font-size:12px;letter-spacing:.06em;text-transform:uppercase;opacity:.85">Nueva demo activada</p>
+    <h1 style="margin:4px 0 0;color:#fff;font-size:20px">${_esc(negocio)}</h1>
+  </td></tr>
+  <tr><td style="padding:22px 28px 6px">
+    <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
+      ${fila('Nombre', `<strong>${_esc(nombre)}</strong>`)}
+      ${fila('Email', `<a href="mailto:${_esc(email)}" style="color:#6C5CE4">${_esc(email)}</a>`)}
+      ${fila('Rubro', _esc(rubro || 'No indicado'))}
+      ${fila('Registro', `${_esc(metodo)} · ${_esc(fechaHora)}`)}
+      ${fila('Prueba hasta', _esc(expira))}
+      ${slug ? fila('Link reservas', `<a href="${BASE_URL}/reservar/${_esc(slug)}" style="color:#6C5CE4">app.attempo.cl/reservar/${_esc(slug)}</a>`) : ''}
+    </table>
+  </td></tr>
+  <tr><td style="padding:14px 28px 4px">
+    <p style="margin:0 0 10px;color:#4b5563;font-size:13px;line-height:1.6"><strong>Checklist de asesoría:</strong> horarios de atención · servicios y duración · conectar WhatsApp · recordatorios · compartir link de reservas · medios de pago.</p>
+  </td></tr>
+  <tr><td style="padding:12px 28px 26px">
+    <a href="${mailto}" style="display:inline-block;background:#6C5CE4;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-size:14px;font-weight:600;margin:0 8px 8px 0">Escribirle para la asesoría →</a>
+    <a href="${BASE_URL}/superadmin.html" style="display:inline-block;border:1px solid #ddd6fe;color:#6C5CE4;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:500">Ver en superadmin</a>
+  </td></tr>
+</table>
+</td></tr></table></body></html>`;
+
+  try {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: 'attempo <contacto@attempo.cl>',
+        to: DEMO_ALERT_TO,
+        reply_to: email,
+        subject: `🆕 Nueva demo: ${String(negocio || '').slice(0, 60)} — ${String(nombre || '').slice(0, 40)}`,
+        html,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) console.error('[demo-alert] resend:', r.status, await r.text().catch(() => ''));
+  } catch (e) {
+    console.error('[demo-alert] error:', e.message);
+  }
+}
+
 function _oauthOkPage(d) {
   const j = JSON.stringify(d).replace(/</g,'\\u003c');
   return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Iniciando…</title><style>body{margin:0;background:#f5f3ff;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif}p{color:#6C5CE4;font-size:14px}</style></head><body><p>Iniciando sesión…</p><script>(function(){var d=${j};try{localStorage.setItem('attempo_session_token',d.session_token);localStorage.setItem('attempo_user',JSON.stringify({nombre:d.nombre,rol:d.rol,cliente_id:d.cliente_id,plan:d.plan||'demo',fecha_expiracion:d.fecha_expiracion||null,tipo_plan:d.tipo_plan||null,ts:Date.now()}));}catch(e){}window.location.replace('/admin');})()\n<\/script></body></html>`;
@@ -217,6 +282,11 @@ export default async function handler(req, res) {
           res.setHeader('Content-Type','text/html'); return res.send(_oauthErrPage('error_crear_usuario','/registro'));
         }
         user = await rUsr.json(); user = Array.isArray(user) ? user[0] : user; user.rol = user?.rol || 'admin';
+        await notificarNuevaDemo({
+          nombre: nombre || primerNombre, negocio: `Consulta de ${primerNombre}`, email: emailNorm, rubro: null,
+          metodo: prov === 'microsoft' ? 'Cuenta Microsoft' : 'Cuenta Google', slug,
+          fechaExpiracion: expDate.toISOString().split('T')[0],
+        });
       }
 
       let plan = null, fecha_expiracion = null, tipo_plan = null;
@@ -483,6 +553,10 @@ export default async function handler(req, res) {
     }
 
     const primerNombre = nombre.trim().split(' ')[0];
+    await notificarNuevaDemo({
+      nombre: nombre.trim(), negocio: negocio.trim(), email: emailNorm, rubro,
+      metodo: 'Formulario de registro', slug, fechaExpiracion: expStr,
+    });
     if (process.env.RESEND_API_KEY) {
       fetch('https://api.resend.com/emails', {
         method: 'POST',
