@@ -100,6 +100,45 @@ export function normalizarTelefono(raw) {
 }
 const _esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/** Segundo aviso: la demo registrada con Google/Microsoft ingresó su teléfono */
+export async function notificarTelefonoDemo({ nombre, negocio, email, telefono }) {
+  if (!process.env.RESEND_API_KEY) return;
+  const primerNombre = String(nombre || '').trim().split(' ')[0] || '';
+  const msg = `Hola ${primerNombre}, soy César de attempo. Vi que activaste tu prueba gratis y me gustaría ayudarte a dejar tu agenda lista (horarios, servicios, recordatorios por WhatsApp y tu link de reservas). ¿Te acomoda una videollamada corta de 15 minutos?`;
+  const wa = `https://wa.me/${telefono.replace(/\D/g, '')}?text=${encodeURIComponent(msg)}`;
+  const html = `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:28px 24px;background:#fff;border:1px solid #ede9fe;border-radius:14px">
+  <p style="margin:0;color:#6C5CE4;font-size:12px;text-transform:uppercase;letter-spacing:.06em">Teléfono recibido</p>
+  <h2 style="margin:4px 0 14px;color:#1e1b3a;font-size:19px">${_esc(negocio)}</h2>
+  <p style="margin:0 0 6px;color:#4b5563;font-size:14px"><strong>${_esc(nombre)}</strong> · <a href="mailto:${_esc(email)}" style="color:#6C5CE4">${_esc(email)}</a></p>
+  <p style="margin:0 0 18px;color:#4b5563;font-size:14px">📞 <a href="tel:${_esc(telefono)}" style="color:#6C5CE4">${_esc(telefono)}</a></p>
+  <a href="${wa}" style="display:inline-block;background:#25D366;color:#fff;text-decoration:none;padding:11px 20px;border-radius:8px;font-size:14px;font-weight:600">WhatsApp para la asesoría →</a>
+</div>`;
+  try {
+    await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        from: 'attempo <contacto@attempo.cl>', to: DEMO_ALERT_TO, reply_to: email,
+        subject: `📞 Teléfono de demo: ${String(negocio || '').slice(0, 60)} — ${telefono}`, html,
+      }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (e) { console.error('[demo-tel] error:', e.message); }
+}
+
+function _verificarSesion(token) {
+  const secret = process.env.SESSION_SECRET;
+  if (!token || !secret) return null;
+  const dot = token.lastIndexOf('.');
+  if (dot === -1) return null;
+  const payload = token.slice(0, dot), sig = token.slice(dot + 1);
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest('hex');
+  try { if (!crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(expected, 'hex'))) return null; } catch { return null; }
+  const [cliente_id, rol, expires] = payload.split(':');
+  if (!cliente_id || Date.now() > parseInt(expires)) return null;
+  return { cliente_id, rol };
+}
+
 export async function notificarNuevaDemo({ nombre, negocio, email, telefono, rubro, metodo, slug, fechaExpiracion }) {
   if (!process.env.RESEND_API_KEY) return;
   const primerNombre = String(nombre || '').trim().split(' ')[0] || '';
@@ -127,7 +166,7 @@ export async function notificarNuevaDemo({ nombre, negocio, email, telefono, rub
       ${fila('Email', `<a href="mailto:${_esc(email)}" style="color:#6C5CE4">${_esc(email)}</a>`)}
       ${fila('Teléfono', telefono
         ? `<a href="tel:${_esc(telefono)}" style="color:#6C5CE4">${_esc(telefono)}</a>`
-        : '<span style="color:#9ca3af">No informado (registro con cuenta Google/Microsoft)</span>')}
+        : '<span style="color:#9ca3af">Pendiente — se le pide al entrar al panel. Te llegará otro aviso cuando lo ingrese.</span>')}
       ${fila('Rubro', _esc(rubro || 'No indicado'))}
       ${fila('Registro', `${_esc(metodo)} · ${_esc(fechaHora)}`)}
       ${fila('Prueba hasta', _esc(expira))}
@@ -166,7 +205,7 @@ export async function notificarNuevaDemo({ nombre, negocio, email, telefono, rub
 
 function _oauthOkPage(d) {
   const j = JSON.stringify(d).replace(/</g,'\\u003c');
-  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Iniciando…</title><style>body{margin:0;background:#f5f3ff;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif}p{color:#6C5CE4;font-size:14px}</style></head><body><p>Iniciando sesión…</p><script>(function(){var d=${j};try{localStorage.setItem('attempo_session_token',d.session_token);localStorage.setItem('attempo_user',JSON.stringify({nombre:d.nombre,rol:d.rol,cliente_id:d.cliente_id,plan:d.plan||'demo',fecha_expiracion:d.fecha_expiracion||null,tipo_plan:d.tipo_plan||null,ts:Date.now()}));}catch(e){}window.location.replace('/admin');})()\n<\/script></body></html>`;
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8"><title>Iniciando…</title><style>body{margin:0;background:#f5f3ff;display:flex;align-items:center;justify-content:center;min-height:100vh;font-family:sans-serif}p{color:#6C5CE4;font-size:14px}</style></head><body><p>Iniciando sesión…</p><script>(function(){var d=${j};try{localStorage.setItem('attempo_session_token',d.session_token);localStorage.setItem('attempo_user',JSON.stringify({nombre:d.nombre,rol:d.rol,cliente_id:d.cliente_id,plan:d.plan||'demo',fecha_expiracion:d.fecha_expiracion||null,tipo_plan:d.tipo_plan||null,ts:Date.now()}));if(d.pedir_telefono){localStorage.setItem('attempo_pedir_tel',String(d.cliente_id))}else{localStorage.removeItem('attempo_pedir_tel')}}catch(e){}window.location.replace('/admin');})()\n<\/script></body></html>`;
 }
 
 function _oauthErrPage(msg, to) {
@@ -303,10 +342,12 @@ export default async function handler(req, res) {
         });
       }
 
-      let plan = null, fecha_expiracion = null, tipo_plan = null;
+      let plan = null, fecha_expiracion = null, tipo_plan = null, pedir_telefono = false;
       try {
-        const [cli] = await (await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=plan,fecha_expiracion,tipo_plan&limit=1`, { headers: sh })).json();
+        const [cli] = await (await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${cliente_id}&select=plan,fecha_expiracion,tipo_plan,contacto_tel&limit=1`, { headers: sh })).json();
         plan = cli?.plan || null; fecha_expiracion = cli?.fecha_expiracion || null; tipo_plan = cli?.tipo_plan || null;
+        // Demos creadas con Google/Microsoft no tienen teléfono: se pide al entrar al panel
+        pedir_telefono = plan === 'demo' && !String(cli?.contacto_tel || '').trim();
       } catch(_) {}
 
       if (plan === 'demo' && fecha_expiracion && fecha_expiracion < new Date().toISOString().split('T')[0]) {
@@ -320,7 +361,7 @@ export default async function handler(req, res) {
       const session_token = `${payload}.${sig}`;
 
       res.setHeader('Content-Type','text/html');
-      return res.send(_oauthOkPage({ session_token, nombre: user.nombre || nombre, rol: user.rol || 'admin', cliente_id, plan, fecha_expiracion, tipo_plan }));
+      return res.send(_oauthOkPage({ session_token, nombre: user.nombre || nombre, rol: user.rol || 'admin', cliente_id, plan, fecha_expiracion, tipo_plan, pedir_telefono }));
     }
 
     // — Validar token de recuperación de contraseña —
@@ -415,6 +456,26 @@ export default async function handler(req, res) {
       body: JSON.stringify({ used: true })
     });
     return res.status(200).json({ ok: true });
+  }
+
+  // — Guardar teléfono (demo registrada con Google/Microsoft) —
+  if (req.body?.action === 'guardar_telefono') {
+    const ses = _verificarSesion(req.body.session_token || (req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+    if (!ses) return res.status(401).json({ error: 'Sesión inválida, vuelve a iniciar sesión' });
+    const telefono = normalizarTelefono(req.body.telefono);
+    if (!telefono) return res.status(400).json({ error: 'Ingresa un teléfono válido (ej: +56 9 1234 5678)' });
+    const shJ = { ...sh, 'Content-Type': 'application/json' };
+    const rCli = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(ses.cliente_id)}&select=nombre_negocio,contacto_nombre,email,contacto_tel&limit=1`, { headers: sh });
+    const [cli] = await rCli.json().catch(() => []);
+    if (!cli) return res.status(404).json({ error: 'Cuenta no encontrada' });
+    const rUp = await fetch(`${SUPABASE_URL}/rest/v1/clientes_sistema?id=eq.${encodeURIComponent(ses.cliente_id)}`, {
+      method: 'PATCH', headers: { ...shJ, Prefer: 'return=minimal' }, body: JSON.stringify({ contacto_tel: telefono }),
+    });
+    if (!rUp.ok) return res.status(500).json({ error: 'No se pudo guardar el teléfono' });
+    if (!String(cli.contacto_tel || '').trim()) {
+      await notificarTelefonoDemo({ nombre: cli.contacto_nombre, negocio: cli.nombre_negocio, email: cli.email, telefono });
+    }
+    return res.status(200).json({ ok: true, telefono });
   }
 
   // — Verificar OTP de MFA —
