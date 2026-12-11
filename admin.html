@@ -12846,7 +12846,7 @@ function copyLink() {
   const url = 'https://app.attempo.cl/' + currentBookingUrl;
   try {
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(url).then(() => toast('✓ Link copiado al portapapeles'));
+      navigator.clipboard.writeText(url).then(() => { toast('✓ Link copiado al portapapeles'); _onbMarcarLink(); });
     } else {
       const ta = document.createElement('textarea');
       ta.value = url;
@@ -12854,6 +12854,7 @@ function copyLink() {
       document.body.appendChild(ta); ta.focus(); ta.select();
       document.execCommand('copy'); document.body.removeChild(ta);
       toast('✓ Link copiado: ' + url);
+      _onbMarcarLink();
     }
   } catch(e) { toast('Link: ' + url); }
 }
@@ -14467,14 +14468,14 @@ function copiarLinkCanales() {
   if (!urlEl) return;
   const url = urlEl.href;
   navigator.clipboard?.writeText(url)
-    .then(() => toast('✓ Link copiado'))
-    .catch(() => { prompt('Copia este link:', url); });
+    .then(() => { toast('✓ Link copiado'); _onbMarcarLink(); })
+    .catch(() => { prompt('Copia este link:', url); _onbMarcarLink(); });
 }
 
 function compartirLinkCanales() {
   const urlEl = document.getElementById('canales-link-url');
   if (!urlEl) return;
-  navigator.share?.({ title: 'Reserva en línea', url: urlEl.href }).catch(()=>{});
+  navigator.share?.({ title: 'Reserva en línea', url: urlEl.href }).then(() => _onbMarcarLink()).catch(()=>{});
 }
 
 function showWizard() {
@@ -14499,8 +14500,8 @@ function showWizard() {
           ? 'background:rgba(22,163,74,0.12);border:2px solid rgba(22,163,74,0.3);color:#16a34a'
           : isNext
             ? 'background:linear-gradient(135deg,#6C5CE4,#4F3EE0);color:#fff;border:none;box-shadow:0 2px 8px rgba(108,92,228,0.35)'
-            : 'background:rgba(108,92,228,0.07);border:2px solid rgba(108,92,228,0.18);color:#9C96B4';
-        const titleStyle = s.done ? 'color:#9C96B4;text-decoration:line-through' : isNext ? 'color:#16143A;font-weight:700' : 'color:#9C96B4';
+            : 'background:rgba(108,92,228,0.10);border:2px solid rgba(108,92,228,0.25);color:var(--t3)';
+        const titleStyle = s.done ? 'color:var(--t3);text-decoration:line-through' : isNext ? 'color:var(--t1);font-weight:700' : 'color:var(--t2)';
         const sep = i < steps.length - 1 ? 'border-bottom:1px solid rgba(108,92,228,0.1);' : '';
         const icon = s.done
           ? `<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="1.5 6 4.5 9 10.5 3"/></svg>`
@@ -14509,7 +14510,7 @@ function showWizard() {
           <div style="width:28px;height:28px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;${circleStyle}">${icon}</div>
           <div style="padding-top:2px">
             <div style="font-size:13px;line-height:1.3;${titleStyle}">${s.title}</div>
-            <div style="font-size:11px;color:#9C96B4;margin-top:2px;line-height:1.3">${s.desc}</div>
+            <div style="font-size:11px;color:var(--t3);margin-top:2px;line-height:1.3">${s.desc}</div>
           </div>
         </div>`;
       }).join('') + `</div>`;
@@ -14933,6 +14934,7 @@ async function initOnboarding() {
     const tieneServ    = Array.isArray(cli.servicios) && cli.servicios.length > 0;
     const tieneHorario = !!cli.horario_negocio && Object.keys(cli.horario_negocio).some(d => cli.horario_negocio[d]?.activo);
     const tieneSlug    = !!cli.booking_slug;
+    const linkCompartido = _onbLinkCompartido();
     const CANCEL_ST    = ['cancelada','canceled','cancelled'];
     const tieneCita    = (window._citasAgenda || []).some(c => !CANCEL_ST.includes(c.estado));
     const tieneCanal   = !!(meta.wa_phone_number_id || meta.ig_account_id || meta.fb_page_id);
@@ -14955,7 +14957,7 @@ async function initOnboarding() {
         { id: 'especialista', label: 'Agrega un profesional',      done: tieneEsp,      action: () => _onbIr('profesionales') },
         { id: 'servicio',     label: 'Crea un servicio',           done: tieneServ,     action: () => _onbIr('servicios') },
         { id: 'horario',      label: 'Configura tus horarios',     done: tieneHorario,  action: () => _onbIr('horarios') },
-        { id: 'link',         label: 'Comparte tu link',           done: tieneSlug,     action: () => _onbLink(cli.booking_slug) },
+        { id: 'link',         label: 'Comparte tu link',           done: linkCompartido || tieneCita, action: () => _onbLink(cli.booking_slug) },
         { id: 'primera_cita', label: 'Recibe tu primera reserva', done: tieneCita,     action: null },
       ];
       if (esPlanBot) {
@@ -14972,6 +14974,17 @@ async function initOnboarding() {
   } catch(e) {}
 }
 
+/* Paso "Comparte tu link": se marca al copiar o compartir el link de reservas (por cuenta) */
+function _onbLinkKey() {
+  try { return 'attempo_link_ok_' + (JSON.parse(localStorage.getItem('attempo_user') || '{}').cliente_id || ''); }
+  catch(e) { return 'attempo_link_ok_'; }
+}
+function _onbLinkCompartido() { return localStorage.getItem(_onbLinkKey()) === '1'; }
+function _onbMarcarLink() {
+  try { localStorage.setItem(_onbLinkKey(), '1'); } catch(e) {}
+  if (typeof onbCheckStep === 'function') onbCheckStep('link');
+}
+
 function _onbIr(section) {
   sv('config', document.getElementById('ntab-config'));
   setTimeout(() => showCfg(section, document.getElementById('ctab-' + section)), 150);
@@ -14980,7 +14993,7 @@ function _onbIr(section) {
 function _onbLink(slug) {
   if (slug) {
     navigator.clipboard?.writeText('https://app.attempo.cl/' + slug)
-      .then(() => toast('✓ Link copiado al portapapeles'))
+      .then(() => { toast('✓ Link copiado al portapapeles'); _onbMarcarLink(); })
       .catch(() => toast('Link: app.attempo.cl/' + slug));
   } else {
     _onbIr('general');
@@ -16479,7 +16492,7 @@ function tutDone() {
 
 function tutCopyLink() {
   const url = 'https://app.attempo.cl/' + (currentBookingUrl || '');
-  navigator.clipboard.writeText(url).then(() => toast('✓ Link copiado al portapapeles'));
+  navigator.clipboard.writeText(url).then(() => { toast('✓ Link copiado al portapapeles'); _onbMarcarLink(); });
 }
 </script>
 
