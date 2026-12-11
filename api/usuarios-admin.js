@@ -544,7 +544,11 @@ export default async function handler(req, res) {
   }
 
   // ── Todas las demás rutas requieren token válido (excepto cotizaciones que tienen su propia auth) ──
-  if (!req.query.action?.startsWith('cot-') && !verifyToken(req.headers['x-sa-token'])) {
+  // Las rutas cot-* tienen su propia autenticación y SOLO pueden llegar al bloque de
+  // cotizaciones: nunca al proxy ni a las acciones de superadmin (ver más abajo).
+  const _esCot = typeof req.query.action === 'string' && req.query.action.startsWith('cot-');
+  const _esSA  = verifyToken(req.headers['x-sa-token']);
+  if (!_esCot && !_esSA) {
     return res.status(401).json({ error: 'No autorizado' });
   }
 
@@ -704,7 +708,7 @@ export default async function handler(req, res) {
   }
 
   // ── POST proxy: reenvía a edge function admin-clientes ────────────────────
-  if (req.method === 'POST' && req.body?.action === 'proxy') {
+  if (req.method === 'POST' && req.body?.action === 'proxy' && _esSA) {
     const ADMIN_TOKEN   = process.env.ADMIN_TOKEN;
     const FUNCTIONS_URL = process.env.SUPABASE_FUNCTIONS_URL;
 
@@ -1154,7 +1158,12 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, publicUrl });
     }
     } catch(e) { return res.status(500).json({ error: e.message }); }
+    // Acción cot-* desconocida: no seguir hacia las rutas de superadmin.
+    return res.status(404).json({ error: 'Acción no encontrada' });
   }
+
+  // Desde aquí todo exige token de superadmin (defensa adicional).
+  if (!_esSA) return res.status(401).json({ error: 'No autorizado' });
 
   // ── SA: generar session token para cliente impersonado ────────────────────
   if (req.method === 'POST' && req.query.action === 'gen-impersona-token') {
