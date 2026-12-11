@@ -91,7 +91,7 @@ const DEMO_ALERT_TO = (process.env.DEMO_ALERT_EMAIL || 'cesarsalinasmunoz@gmail.
   .split(',').map(s => s.trim()).filter(Boolean);
 const _esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-async function notificarNuevaDemo({ nombre, negocio, email, rubro, metodo, slug, fechaExpiracion }) {
+export async function notificarNuevaDemo({ nombre, negocio, email, rubro, metodo, slug, fechaExpiracion }) {
   if (!process.env.RESEND_API_KEY) return;
   const primerNombre = String(nombre || '').trim().split(' ')[0] || '';
   const fechaHora = new Date().toLocaleString('es-CL', { timeZone: 'America/Santiago', dateStyle: 'full', timeStyle: 'short' });
