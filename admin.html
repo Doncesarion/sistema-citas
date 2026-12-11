@@ -22795,5 +22795,50 @@ async function reenviarEvaluacion(evalId, btn) {
   </div>
 </div>
 
+<!-- Solicitud de teléfono: demos registradas con Google/Microsoft -->
+<script>
+(function(){
+  var _pt = localStorage.getItem('attempo_pedir_tel');
+  var _cid = '';
+  try { _cid = String(JSON.parse(localStorage.getItem('attempo_user') || '{}').cliente_id || ''); } catch(e) {}
+  if (!_pt || !_cid || _pt !== _cid) { if (_pt) localStorage.removeItem('attempo_pedir_tel'); return; }
+  function show(){
+    if (document.getElementById('telReqOverlay')) return;
+    var o = document.createElement('div');
+    o.id = 'telReqOverlay';
+    o.setAttribute('role','dialog'); o.setAttribute('aria-modal','true'); o.setAttribute('aria-labelledby','telReqTitle');
+    o.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(30,27,58,.55);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,Arial,sans-serif';
+    o.innerHTML =
+      '<form id="telReqForm" style="background:#fff;border-radius:16px;max-width:400px;width:100%;padding:28px 24px;box-shadow:0 12px 40px rgba(108,92,228,.25)">' +
+        '<h2 id="telReqTitle" style="margin:0 0 8px;font-size:19px;color:#1e1b3a">Un último dato</h2>' +
+        '<p style="margin:0 0 18px;font-size:14px;color:#6b7280;line-height:1.55">Déjanos tu teléfono o WhatsApp para ayudarte a configurar tu agenda durante la prueba.</p>' +
+        '<label for="telReqInput" style="display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:6px">Teléfono / WhatsApp</label>' +
+        '<input id="telReqInput" type="tel" inputmode="tel" autocomplete="tel" required placeholder="+56 9 1234 5678" style="width:100%;box-sizing:border-box;padding:11px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:15px;outline:none">' +
+        '<p id="telReqErr" role="alert" style="display:none;margin:8px 0 0;font-size:13px;color:#dc2626"></p>' +
+        '<button id="telReqBtn" type="submit" style="margin-top:16px;width:100%;padding:12px;border:0;border-radius:10px;background:#6C5CE4;color:#fff;font-size:15px;font-weight:600;cursor:pointer">Guardar y continuar</button>' +
+      '</form>';
+    document.body.appendChild(o);
+    var inp = document.getElementById('telReqInput'), err = document.getElementById('telReqErr'), btn = document.getElementById('telReqBtn');
+    setTimeout(function(){ inp.focus(); }, 50);
+    document.getElementById('telReqForm').addEventListener('submit', function(e){
+      e.preventDefault();
+      var tel = inp.value.trim(), dig = tel.replace(/\D/g,'');
+      err.style.display = 'none';
+      if (dig.length < 8 || dig.length > 15) { err.textContent = 'Ingresa un teléfono válido (ej: +56 9 1234 5678).'; err.style.display = 'block'; return; }
+      btn.disabled = true; btn.textContent = 'Guardando…';
+      fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'guardar_telefono', telefono: tel, session_token: localStorage.getItem('attempo_session_token') || '' }) })
+        .then(function(r){ return r.json().then(function(d){ return { ok: r.ok, d: d }; }); })
+        .then(function(x){
+          if (!x.ok) throw new Error(x.d && x.d.error || 'No se pudo guardar');
+          localStorage.removeItem('attempo_pedir_tel');
+          o.remove();
+        })
+        .catch(function(ex){ err.textContent = ex.message; err.style.display = 'block'; btn.disabled = false; btn.textContent = 'Guardar y continuar'; });
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show); else show();
+})();
+</script>
 </body>
 </html>
